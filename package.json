@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "licenses": "node scripts/generate-licenses.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "android": "cap sync android && cap open android"

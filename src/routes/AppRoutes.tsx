@@ -14,6 +14,10 @@ import { Activity } from '@pages/Activity';
 import { Wallet } from '@pages/Wallet';
 import { Savings } from '@pages/Savings';
 import { Lock } from '@pages/Lock';
+import { About } from '@pages/About';
+import { AboutChangelog } from '@pages/AboutChangelog';
+import { AboutLicenses } from '@pages/AboutLicenses';
+import { AboutPrivacy } from '@pages/AboutPrivacy';
 import { DiagnosticsPage } from '@components/features/settings/DiagnosticsSection';
 
 export function AppRoutes() {
@@ -35,6 +39,10 @@ export function AppRoutes() {
         <Route path="/generator" element={<Generator />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/activity" element={<Activity />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/about/whats-new" element={<AboutChangelog />} />
+        <Route path="/about/licenses" element={<AboutLicenses />} />
+        <Route path="/about/privacy" element={<AboutPrivacy />} />
         <Route path="/" element={<Navigate to="/lock" replace />} />
         <Route path="*" element={<Navigate to="/lock" replace />} />
       </Route>

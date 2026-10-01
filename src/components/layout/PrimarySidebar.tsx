@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Key, Wallet, PiggyBank, FileText, CheckSquare,
-  Folder, Star, Calendar, Clock, KeyRound, Activity, Settings, Lock,
+  Folder, Star, Calendar, Clock, KeyRound, Activity, Settings, Lock, Info,
 } from 'lucide-react';
 import { cn } from '@lib/utils';
 import { useUIStore } from '@store';
@@ -39,6 +39,7 @@ const securityItems: NavLinkSpec[] = [
   { id: 'activity', label: 'Activity Log', icon: Activity, href: '/activity' },
   { id: 'settings', label: 'Settings', icon: Settings, href: '/settings' },
   { id: 'lock', label: 'Lock', icon: Lock, href: '/lock' },
+  { id: 'about', label: 'About', icon: Info, href: '/about' },
 ];
 
 interface PrimarySidebarProps {
