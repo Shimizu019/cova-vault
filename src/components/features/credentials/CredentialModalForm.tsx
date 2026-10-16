@@ -69,14 +69,14 @@ export function CredentialForm({ initial, onSubmit }: CredentialFormProps) {
     <>
       <form id="cred-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <Label htmlFor="cred-name" required>Name</Label>
+          <Label htmlFor="cred-name" required>Website Name</Label>
           <Input id="cred-name" value={name} onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Google Workspace" error={errors.name} autoFocus />
         </div>
         <div>
           <Label htmlFor="cred-username" required>Username</Label>
-          <Input id="cred-username" type="email" value={username}
-            onChange={(e) => setUsername(e.target.value)} placeholder="username@email.com" error={errors.username} />
+          <Input id="cred-username" type="text" value={username}
+            onChange={(e) => setUsername(e.target.value)} placeholder="benju or benju@gmail.com" error={errors.username} />
         </div>
         <div>
           <Label htmlFor="cred-password" required>Password</Label>
