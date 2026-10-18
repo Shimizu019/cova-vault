@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Key, Wallet, PiggyBank, FileText, CheckSquare,
   Folder, Star, Calendar, Clock, KeyRound, Activity, Settings, Lock, Info,
+  TrendingDown,
 } from 'lucide-react';
 import { cn } from '@lib/utils';
 import { useUIStore } from '@store';
@@ -21,7 +22,8 @@ interface NavLinkSpec {
 const moduleItems: NavLinkSpec[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
   { id: 'credentials', label: 'Credentials', icon: Key, href: '/credentials' },
-  { id: 'wallet', label: 'My Wallet', icon: Wallet, href: '/wallet' },
+  { id: 'wallet', label: 'Wallet', icon: Wallet, href: '/wallet' },
+  { id: 'wallet-tracker', label: 'Wallet Tracker', icon: TrendingDown, href: '/wallet-tracker' },
   { id: 'savings', label: 'Savings', icon: PiggyBank, href: '/savings' },
 ];
 

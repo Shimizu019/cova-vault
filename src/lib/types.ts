@@ -133,6 +133,10 @@ export interface WalletRecord {
   note?: string;
   // Transfer specific fields (only meaningful when type === 'transfer')
   destinationWalletId?: string; // where money goes
+  // Provenance tag separating the two independent features:
+  // - 'wallet' (or undefined on legacy records): a real wallet transaction that affects the wallet balance
+  // - 'tracker': a Wallet Tracker-only expense that NEVER affects any wallet balance
+  source?: 'wallet' | 'tracker';
   createdAt: string;
   updatedAt: string;
 }

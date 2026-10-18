@@ -79,7 +79,7 @@ export function AppShell() {
       {/* Mobile drawer (slides in from left) */}
       <div
         className={cn(
-          'md:hidden fixed inset-y-0 left-0 z-50 transform transition-transform duration-slow ease-out',
+          'md:hidden fixed inset-y-0 left-0 z-50 transform transition-transform duration-slow ease-out pb-[env(safe-area-inset-bottom)]',
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         )}
         role="dialog"
@@ -91,7 +91,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
-            className="absolute top-4 right-4 p-2 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
+            className="absolute top-4 right-4 p-2.5 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
             aria-label="Close navigation"
           >
             <X className="w-5 h-5" />
@@ -115,7 +115,7 @@ export function AppShell() {
                 toggleSidebar();
               }
             }}
-            className="p-2 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
+            className="p-2.5 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
             aria-label={showSecondarySidebar
               ? (settingsNavOpen ? 'Hide settings navigation' : 'Show settings navigation')
               : (shouldCollapse ? 'Expand sidebar' : 'Collapse sidebar')}
@@ -249,7 +249,7 @@ export function AppShell() {
         </header>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto bg-cova-bg">
+        <div className="flex-1 overflow-auto bg-cova-bg pb-[env(safe-area-inset-bottom)]">
           <Outlet />
         </div>
       </main>

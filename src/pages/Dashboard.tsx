@@ -61,7 +61,7 @@ export function Dashboard() {
           color="tasks"
         />
         <MetricCard
-          label={`My Wallet (${monthName})`}
+          label={`Wallet (${monthName})`}
           value={formatPHP(balance)}
           icon={Wallet}
           color="wallet"

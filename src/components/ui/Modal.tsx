@@ -50,7 +50,7 @@ export function Modal({
       aria-modal="true"
       aria-labelledby="modal-title"
     >
-      <div ref={contentRef} className={cn('modal-content', sizeClasses[size])}>
+      <div ref={contentRef} className={cn('modal-content overscroll-contain', sizeClasses[size])}>
         <div className="modal-header">
           <h2 id="modal-title" className="text-base font-semibold text-cova-text">
             {title}
@@ -58,10 +58,10 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-cova-textMuted hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
+            className="min-h-11 min-w-11 -my-1.5 -mr-2 flex items-center justify-center rounded-lg text-cova-textMuted hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
             aria-label="Close modal"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
         <div className="modal-body">{children}</div>

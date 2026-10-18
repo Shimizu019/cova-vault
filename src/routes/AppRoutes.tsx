@@ -12,6 +12,7 @@ import { Calendar } from '@pages/Calendar';
 import { Schedule } from '@pages/Schedule';
 import { Activity } from '@pages/Activity';
 import { Wallet } from '@pages/Wallet';
+import { MoneyTracker } from '@pages/MoneyTracker';
 import { Savings } from '@pages/Savings';
 import { Lock } from '@pages/Lock';
 import { About } from '@pages/About';
@@ -35,6 +36,8 @@ export function AppRoutes() {
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/schedule" element={<Schedule />} />
         <Route path="/wallet" element={<Wallet />} />
+        <Route path="/money-tracker" element={<Navigate to="/wallet-tracker" replace />} />
+        <Route path="/wallet-tracker" element={<MoneyTracker />} />
         <Route path="/savings" element={<Savings />} />
         <Route path="/generator" element={<Generator />} />
         <Route path="/settings" element={<Settings />} />

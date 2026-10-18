@@ -8,6 +8,29 @@ export type WalletRecordInput = Omit<WalletRecord, "id" | "walletId" | "createdA
   walletId?: string;
 };
 
+/** Input for a wallet-only expense: updates the wallet balance, invisible to Wallet Tracker. */
+export interface WalletExpenseInput {
+  walletId: string;
+  amount: number;
+  category?: string;
+  description?: string;
+  date: string;
+  time: string;
+  note?: string;
+}
+
+/** Input for a Wallet Tracker expense: tracked independently, never touches wallet balances. */
+export interface TrackerExpenseInput {
+  amount: number;
+  category: string;
+  description?: string;
+  /** Optional association only — selecting a wallet never deducts from it. */
+  walletId?: string;
+  date: string;
+  time: string;
+  note?: string;
+}
+
 export interface WalletState {
   wallets: Wallet[];
   records: WalletRecord[];
@@ -15,6 +38,10 @@ export interface WalletState {
   budgets: Budget[];
   setStartingBalance: (amount: number) => void;
   addRecord: (record: WalletRecordInput) => WalletRecord;
+  /** Wallet-only expense: deducts from the wallet balance; never appears in Wallet Tracker. */
+  addWalletExpense: (input: WalletExpenseInput) => WalletRecord;
+  /** Wallet Tracker expense: tracked independently; never changes any wallet balance. */
+  addTrackerExpense: (input: TrackerExpenseInput) => WalletRecord;
   updateRecord: (id: string, updates: Partial<WalletRecord>) => void;
   deleteRecord: (id: string) => void;
   getBalance: () => number;
@@ -54,6 +81,14 @@ const nowIso = () => new Date().toISOString();
 const isStartingBalanceRecord = (record: Pick<WalletRecord, "id">) =>
   record.id === "starting-balance" || record.id.startsWith("starting-balance:");
 
+/**
+ * Wallet Tracker records are tagged source: "tracker" and are independent from
+ * wallet finances: they never count toward any wallet balance or wallet-side
+ * summary. Legacy records without a source tag stay wallet-side so existing
+ * balances and history are preserved exactly.
+ */
+const isTrackerRecord = (record: Pick<WalletRecord, "source">) => record.source === "tracker";
+
 type PersistedWalletData = {
   wallets?: Wallet[];
   records?: WalletRecord[];
@@ -87,10 +122,17 @@ export function normalizeWalletState(input: unknown): Partial<WalletState> {
   const walletIds = new Set(normalizedWallets.map((wallet) => wallet.id));
   const normalizedRecords = records
     .filter((record) => record.id !== "starting-balance" && (!record.id.startsWith("starting-balance:") || walletIds.has(record.walletId)))
-    .map((record) => ({
-      ...record,
-      walletId: walletIds.has(record.walletId) ? record.walletId : fallbackWalletId,
-    }));
+    .map((record) => (
+      // Tracker records keep their walletId verbatim: an empty or dangling id
+      // is a valid "not associated" label and must never be remapped onto a
+      // real wallet (that would make the tracker record look wallet-linked).
+      isTrackerRecord(record)
+        ? record
+        : ({
+            ...record,
+            walletId: walletIds.has(record.walletId) ? record.walletId : fallbackWalletId,
+          } satisfies WalletRecord)
+    ));
   const currentStartingRecordId = `starting-balance:${fallbackWalletId}`;
   const hasStartingRecord = normalizedRecords.some((record) => record.id === currentStartingRecordId);
   const startingRecord: WalletRecord = {
@@ -181,6 +223,64 @@ export const useWalletStore = create<WalletState>()(
         });
         return newRecord;
       },
+      addWalletExpense: (input) => {
+        if (!get().wallets.some((wallet) => wallet.id === input.walletId)) throw new Error("Wallet not found");
+        if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Amount must be greater than zero");
+        const now = nowIso();
+        const description = input.description?.trim() || "Wallet expense";
+        const newRecord: WalletRecord = {
+          id: generateId(),
+          walletId: input.walletId,
+          date: input.date,
+          time: input.time,
+          description,
+          category: input.category?.trim() || "Other",
+          amount: input.amount,
+          type: "expense",
+          source: "wallet",
+          note: input.note,
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({ records: [...s.records, newRecord] }));
+        const wallet = get().wallets.find((item) => item.id === input.walletId)!;
+        pushActivity({
+          type: "wallet",
+          title: "Wallet expense recorded",
+          detail: `${wallet.name}: ${description} ${formatPHP(input.amount)}`,
+        });
+        return newRecord;
+      },
+      addTrackerExpense: (input) => {
+        if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Amount must be greater than zero");
+        if (input.walletId && !get().wallets.some((wallet) => wallet.id === input.walletId)) throw new Error("Wallet not found");
+        const now = nowIso();
+        const newRecord: WalletRecord = {
+          id: generateId(),
+          // An empty walletId means "not associated with any wallet"; it never
+          // matches a real wallet so no balance can be affected.
+          walletId: input.walletId ?? "",
+          date: input.date,
+          time: input.time,
+          description: input.description?.trim() || input.category,
+          category: input.category,
+          amount: input.amount,
+          type: "expense",
+          source: "tracker",
+          cashGiven: 0,
+          change: 0,
+          note: input.note,
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({ records: [...s.records, newRecord] }));
+        pushActivity({
+          type: "wallet",
+          title: "Tracker expense recorded",
+          detail: newRecord.description + " " + formatPHP(input.amount),
+        });
+        return newRecord;
+      },
       updateRecord: (id, updates) => {
         set((s) => ({
           records: s.records.map((r) =>
@@ -208,7 +308,7 @@ export const useWalletStore = create<WalletState>()(
         }
       },
       getBalance: () => fromCents(get().records.reduce((sum, r) => {
-        if (r.type === "transfer") return sum;
+        if (r.type === "transfer" || isTrackerRecord(r)) return sum;
         return sum + (r.type === "income" ? toCents(r.amount) : -toCents(r.amount));
       }, 0)),
       getMonthlyIncome: () => {
@@ -220,26 +320,26 @@ export const useWalletStore = create<WalletState>()(
       getMonthlyExpense: () => {
         const month = new Date().toISOString().slice(0, 7);
         return get().records
-          .filter((r) => r.type === "expense" && r.date.startsWith(month))
+          .filter((r) => r.type === "expense" && !isTrackerRecord(r) && r.date.startsWith(month))
           .reduce((sum, r) => sum + r.amount, 0);
       },
       getTodaysExpense: () => {
         const today = new Date().toISOString().slice(0, 10);
         return get().records
-          .filter((r) => r.type === "expense" && r.date === today)
+          .filter((r) => r.type === "expense" && !isTrackerRecord(r) && r.date === today)
           .reduce((sum, r) => sum + r.amount, 0);
       },
       getWeeklyExpense: () => {
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
         return get().records
-          .filter((r) => r.type === "expense" && r.date >= sevenDaysAgo)
+          .filter((r) => r.type === "expense" && !isTrackerRecord(r) && r.date >= sevenDaysAgo)
           .reduce((sum, r) => sum + r.amount, 0);
       },
       getSpendingByCategory: () => {
         const month = new Date().toISOString().slice(0, 7);
         const map: Record<string, number> = {};
         get().records
-          .filter((r) => r.type === "expense" && r.date.startsWith(month))
+          .filter((r) => r.type === "expense" && !isTrackerRecord(r) && r.date.startsWith(month))
           .forEach((r) => {
             map[r.category] = (map[r.category] || 0) + r.amount;
           });
@@ -264,7 +364,7 @@ export const useWalletStore = create<WalletState>()(
         if (!budget) return null;
         const month = new Date().toISOString().slice(0, 7);
         const spent = get().records
-          .filter((r) => r.category === category && r.type === "expense" && r.date.startsWith(month))
+          .filter((r) => r.category === category && r.type === "expense" && !isTrackerRecord(r) && r.date.startsWith(month))
           .reduce((sum, r) => sum + r.amount, 0);
         const remaining = budget.limit - spent;
         const percentage = budget.limit > 0 ? ((Math.min(spent, budget.limit) / budget.limit) * 100).toFixed(1) : "0";
@@ -342,7 +442,10 @@ export const useWalletStore = create<WalletState>()(
         if (!wallet) return;
         set((s) => ({
           wallets: s.wallets.filter((item) => item.id !== id),
-          records: s.records.filter((record) => record.walletId !== id),
+          // Only wallet-side transactions are removed with the wallet. Wallet
+          // Tracker records are independent and stay in the tracker history
+          // (they render with an "Unknown" wallet label afterwards).
+          records: s.records.filter((record) => record.walletId !== id || isTrackerRecord(record)),
         }));
         pushActivity({ type: "wallet", title: "Wallet deleted", detail: wallet.name });
       },
@@ -402,6 +505,7 @@ export const useWalletStore = create<WalletState>()(
         });
       },
       getWalletBalance: (walletId) => fromCents(get().records.reduce((sum, record) => {
+        if (isTrackerRecord(record)) return sum;
         if (record.walletId === walletId && record.type !== "transfer") {
           return sum + (record.type === "income" ? toCents(record.amount) : -toCents(record.amount));
         }
@@ -410,11 +514,12 @@ export const useWalletStore = create<WalletState>()(
         return sum;
       }, 0)),
       getTotalBalance: () => fromCents(get().records.reduce((sum, record) => {
-        if (record.type === "transfer") return sum;
+        if (record.type === "transfer" || isTrackerRecord(record)) return sum;
         return sum + (record.type === "income" ? toCents(record.amount) : -toCents(record.amount));
       }, 0)),
       getWalletTransactions: (walletId) => get().records.filter((record) =>
-        record.walletId === walletId || (record.type === "transfer" && record.destinationWalletId === walletId)
+        !isTrackerRecord(record) &&
+        (record.walletId === walletId || (record.type === "transfer" && record.destinationWalletId === walletId))
       ),
       getTransfers: () => get().records.filter((record) => record.type === "transfer"),
     }),
