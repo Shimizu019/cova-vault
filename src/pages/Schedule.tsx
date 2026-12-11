@@ -34,6 +34,18 @@ export function Schedule() {
     return map;
   }, [tasks]);
 
+  const weekDateKeys = useMemo(
+    () => days.map((d) => toLocalDateString(d)),
+    [days]
+  );
+
+  const hasScheduleThisWeek = useMemo(() => {
+    return tasks.some((t) => {
+      if (!t.dueDate) return false;
+      return weekDateKeys.includes(t.dueDate.split('T')[0]);
+    });
+  }, [tasks, weekDateKeys]);
+
   const prevWeek = () => { const d = new Date(weekStart); d.setDate(d.getDate() - 7); setWeekStart(d); };
   const nextWeek = () => { const d = new Date(weekStart); d.setDate(d.getDate() + 7); setWeekStart(d); };
 
@@ -41,8 +53,8 @@ export function Schedule() {
   const isPast = (d: Date) => d < new Date(today.toDateString());
 
   return (
-    <div className="p-4 sm:p-6 max-w-full mx-auto overflow-x-auto">
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-6">
         <div>
           <h1 className="text-xl font-bold text-cova-text flex items-center gap-2">
             <Clock className="w-5 h-5 text-cova-primary" aria-hidden="true" />
@@ -52,43 +64,53 @@ export function Schedule() {
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={prevWeek} className="p-2 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors" aria-label="Previous week"><ChevronLeft className="w-4 h-4" /></button>
-          <span className="text-sm font-medium text-cova-text whitespace-nowrap">{formatDate(days[0])} &ndash; {formatDate(days[6])}</span>
+          <span className="text-xs sm:text-sm font-medium text-cova-text whitespace-nowrap">{formatDate(days[0])} &ndash; {formatDate(days[6])}</span>
           <button type="button" onClick={nextWeek} className="p-2 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors" aria-label="Next week"><ChevronRight className="w-4 h-4" /></button>
         </div>
       </div>
 
-      <div className="card overflow-hidden">
-        <div className="grid" style={{ gridTemplateColumns: '64px repeat(7, minmax(120px, 1fr))' }}>
-          <div className="border-b border-r border-cova-border" />
-          {days.map((d) => (
-            <div key={d.toISOString()} className={'px-2 py-3 text-center border-b border-r border-cova-border ' + (isToday(d) ? 'bg-cova-primary/5' : '')}>
-              <div className="text-xs font-semibold text-cova-textMuted uppercase">{DAY_NAMES[d.getDay()]}</div>
-              <div className={'text-lg font-bold mt-0.5 ' + (isToday(d) ? 'text-cova-primary' : isPast(d) ? 'text-cova-textMuted' : 'text-cova-text')}>{d.getDate()}</div>
-            </div>
-          ))}
-
-          {HOURS.map((h) => (
-            <Fragment key={h}>
-              <div className="px-2 py-2 text-xs text-cova-textMuted text-right border-r border-cova-border">
-                {h > 12 ? h - 12 + 'pm' : h === 12 ? '12pm' : h + 'am'}
-              </div>
-              {days.map((d) => {
-                const key = toLocalDateString(d);
-                const dayTasks = (tasksByDayHour[key] || []).slice(0, 2);
-                return (
-                  <div key={h + '-' + key} className="min-h-[52px] border-b border-r border-cova-border/50 p-1">
-                    {dayTasks.map((t) => (
-                      <div key={t.id} className={'text-[10px] px-1 py-0.5 rounded mb-0.5 truncate ' + (t.status === 'done' ? 'bg-cova-success/20 text-cova-success line-through' : 'bg-cova-primary/20 text-cova-primary')}>
-                        {t.title}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </Fragment>
-          ))}
+      {!hasScheduleThisWeek ? (
+        <div className="card p-8 text-center">
+          <Clock className="w-16 h-16 mx-auto mb-4 text-cova-textMuted" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-cova-text mb-2">No schedules this week</h2>
+          <p className="text-cova-textMuted max-w-sm mx-auto">
+            You don't have any schedules for this week. Add a task to get started.
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="grid grid-cols-[40px_repeat(7,minmax(0,1fr))] sm:grid-cols-[56px_repeat(7,minmax(0,1fr))]">
+            <div className="border-b border-r border-cova-border" />
+            {days.map((d) => (
+              <div key={d.toISOString()} className={'px-1 py-2 sm:px-2 sm:py-3 text-center border-b border-r border-cova-border ' + (isToday(d) ? 'bg-cova-primary/5' : '')}>
+                <div className="text-[10px] sm:text-xs font-semibold text-cova-textMuted uppercase">{DAY_NAMES[d.getDay()]}</div>
+                <div className={'text-base sm:text-lg font-bold mt-0.5 ' + (isToday(d) ? 'text-cova-primary' : isPast(d) ? 'text-cova-textMuted' : 'text-cova-text')}>{d.getDate()}</div>
+              </div>
+            ))}
+
+            {HOURS.map((h) => (
+              <Fragment key={h}>
+                <div className="px-1 py-2 text-[10px] sm:px-2 sm:text-xs text-cova-textMuted text-right border-r border-cova-border">
+                  {h > 12 ? h - 12 + 'pm' : h === 12 ? '12pm' : h + 'am'}
+                </div>
+                {days.map((d) => {
+                  const key = toLocalDateString(d);
+                  const dayTasks = (tasksByDayHour[key] || []).slice(0, 2);
+                  return (
+                    <div key={h + '-' + key} className="min-h-[40px] sm:min-h-[52px] border-b border-r border-cova-border/50 p-0.5 sm:p-1">
+                      {dayTasks.map((t) => (
+                        <div key={t.id} className={'text-[10px] px-1 py-0.5 rounded mb-0.5 truncate ' + (t.status === 'done' ? 'bg-cova-success/20 text-cova-success line-through' : 'bg-cova-primary/20 text-cova-primary')}>
+                          {t.title}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
