@@ -41,30 +41,34 @@ export function Dashboard() {
       <BackupBanner />
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <MetricCard
           label="Credentials"
           value={credentials.length}
           icon={Key}
           color="credentials"
+          to="/credentials"
         />
         <MetricCard
           label="Notes"
           value={notes.length}
           icon={FileText}
           color="notes"
+          to="/notes"
         />
         <MetricCard
           label="Open Tasks"
           value={openTasks.length}
           icon={CheckSquare}
           color="tasks"
+          to="/tasks"
         />
         <MetricCard
           label={`My Wallet (${monthName})`}
           value={formatPHP(balance)}
           icon={Wallet}
           color="wallet"
+          to="/wallet"
         />
       </div>
 

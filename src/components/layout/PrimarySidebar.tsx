@@ -143,7 +143,7 @@ export function PrimarySidebar({ collapsed }: PrimarySidebarProps) {
 
       <div className="px-3 py-4">
         <NavGroup title="Module" items={moduleItems} collapsed={collapsed} />
-        <NavGroup title="Sample" items={sampleItems} collapsed={collapsed} />
+        <NavGroup title="Tools" items={sampleItems} collapsed={collapsed} />
         <NavGroup title="Security" items={securityItems} collapsed={collapsed} />
       </div>
 
