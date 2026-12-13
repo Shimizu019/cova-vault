@@ -7,7 +7,7 @@ import { getInitials } from '@lib/utils';
 import { setMasterPassword } from '@lib/auth/authStorage';
 import { getVaultKey, reencryptVault, setVaultKey } from '@lib/crypto/vaultStorage';
 
-export function AccountSection() {
+export function AccountSection({ showPasswordChange = true }: { showPasswordChange?: boolean }) {
   const { user, updateUser } = useSettingsStore();
   const { addToast } = useUIStore();
   const navigate = useNavigate();
@@ -171,7 +171,7 @@ export function AccountSection() {
             {hasUnsavedChanges ? 'Save Changes' : 'No Changes'}
           </button>
         </div>
-        <form onSubmit={handleChangePassword} noValidate className="space-y-3" aria-label="Change master password">
+        {showPasswordChange && <form onSubmit={handleChangePassword} noValidate className="space-y-3" aria-label="Change master password">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="profile-password" required>New Password</Label>
@@ -215,7 +215,7 @@ export function AccountSection() {
               Use a long, unique passphrase. There is no email-based recovery for a local vault.
             </p>
           </div>
-        </form>
+        </form>}
       </div>
     </div>
   );

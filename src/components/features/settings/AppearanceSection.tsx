@@ -1,7 +1,14 @@
-import { Palette } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Palette, FolderOpen, FolderCheck, Copy, Check, Download } from 'lucide-react';
 import { Label } from '@components/ui/Input';
-import { useSettingsStore } from '@store';
-import type { Theme, AccentColor, FontSize, LayoutDensity } from '@lib/types';
+import { Button } from '@components/ui/Button';
+import { useSettingsStore, useUIStore } from '@store';
+import { exportEncryptedBackup } from '@lib/crypto/backup';
+import { getBackupData } from '@lib/crypto/backupData';
+import { recordBackup, isBackupCancelled, describeBackupLocation, backupEntryPlace } from '@lib/crypto/backupLocation';
+import { formatDateTime, formatRelativeTime } from '@lib/utils';
+import { Capacitor } from '@capacitor/core';
+import type { Theme, AccentColor, FontSize, LayoutDensity, BackupHistoryEntry } from '@lib/types';
 
 const ACCENT_COLORS: { value: AccentColor; label: string; hex: string }[] = [
   { value: 'violet', label: 'Violet', hex: '#7C3AED' },
@@ -26,8 +33,69 @@ const DENSITIES: { value: LayoutDensity; label: string }[] = [
 
 export function AppearanceSection() {
   const { settings, updateSettings } = useSettingsStore();
+  const { addToast } = useUIStore();
+  const [copied, setCopied] = useState(false);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+
+  // Latest backup location, from history when available; falls back to the
+  // single last-backup fields for data saved before history existed.
+  const latestBackup = useMemo<BackupHistoryEntry | null>(() => {
+    if (settings.backupHistory && settings.backupHistory.length > 0) {
+      return settings.backupHistory[0];
+    }
+    if (settings.backupHistory !== undefined) return null;
+    if (settings.lastBackupAt && settings.lastBackupFilename) {
+      return {
+        id: 'legacy-last-backup',
+        filename: settings.lastBackupFilename,
+        location: settings.lastBackupLocation ?? '',
+        place:
+          settings.lastBackupPlace ??
+          describeBackupLocation(settings.lastBackupLocation ?? '', settings.lastBackupFilename),
+        createdAt: settings.lastBackupAt,
+      };
+    }
+    return null;
+  }, [settings.backupHistory, settings.lastBackupAt, settings.lastBackupFilename, settings.lastBackupLocation, settings.lastBackupPlace]);
+
+  const handleCopyLocation = async () => {
+    if (!latestBackup) return;
+    const text = `${latestBackup.filename} — ${backupEntryPlace(latestBackup)}`;
+    try {
+      await navigator.clipboard.writeText(latestBackup.location ? `${text}\n${latestBackup.location}` : text);
+      setCopied(true);
+      addToast('Backup location copied', 'success');
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      addToast('Could not copy. Clipboard is not available here.', 'error');
+    }
+  };
+
+  const handleCreateBackup = async () => {
+    if (isBackingUp) return;
+    setIsBackingUp(true);
+    try {
+      const result = await exportEncryptedBackup(getBackupData());
+      const place = recordBackup(result);
+      addToast(
+        Capacitor.isNativePlatform()
+          ? `Encrypted backup saved · ${place}`
+          : 'Encrypted backup exported',
+        'success'
+      );
+    } catch (error) {
+      if (isBackupCancelled(error)) {
+        addToast('Backup cancelled', 'info');
+      } else {
+        addToast('Backup export failed. Make sure the vault is unlocked and storage is available.', 'error');
+      }
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
 
   return (
+    <>
     <div id="appearance" className="card mb-4 overflow-hidden">
       <div className="px-5 py-4 border-b border-cova-border flex items-center gap-2">
         <Palette className="w-4 h-4 text-cova-textMuted" />
@@ -92,5 +160,64 @@ export function AppearanceSection() {
         </div>
       </div>
     </div>
+
+    <div id="backup-location" className="card overflow-hidden">
+      <div className="px-5 py-4 border-b border-cova-border flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <FolderOpen className="w-4 h-4 text-cova-textMuted" />
+          <h2 className="text-sm font-semibold text-cova-text">Backup File Location</h2>
+        </div>
+        {latestBackup && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleCopyLocation()}
+            aria-label={copied ? 'Copied' : 'Copy backup location'}
+            title="Copy backup location"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-cova-success" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        )}
+      </div>
+      <div className="p-5 space-y-4">
+        {latestBackup ? (
+          <div className="flex items-start gap-3">
+            <FolderCheck className="w-5 h-5 mt-0.5 text-cova-success flex-shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm text-cova-text break-all">{latestBackup.filename}</p>
+              <p className="text-sm text-cova-textMuted">
+                Saved to <span className="text-cova-text font-medium">{backupEntryPlace(latestBackup)}</span>
+              </p>
+              <p className="text-xs text-cova-textMuted mt-0.5">
+                {formatDateTime(latestBackup.createdAt)} · {formatRelativeTime(latestBackup.createdAt)}
+              </p>
+              {latestBackup.location && (
+                <p className="text-[11px] text-cova-textMuted break-all mt-1">{latestBackup.location}</p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-cova-textMuted">
+            No backup yet. Create one to choose where the file is saved — the location will appear here.
+          </p>
+        )}
+
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-cova-textMuted">
+            Backups are encrypted. Your live vault always stays in app storage.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleCreateBackup()}
+            disabled={isBackingUp}
+          >
+            <Download className="w-4 h-4" /> {isBackingUp ? 'Creating…' : 'Create Backup'}
+          </Button>
+        </div>
+      </div>
+    </div>
+    </>
   );
 }
