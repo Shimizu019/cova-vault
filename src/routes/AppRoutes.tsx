@@ -4,6 +4,7 @@ import { Dashboard } from '@pages/Dashboard';
 import { Credentials } from '@pages/Credentials';
 import { Generator } from '@pages/Generator';
 import { Settings } from '@pages/Settings';
+import { Profile } from '@pages/Profile';
 import { Notes } from '@pages/Notes';
 import { Tasks } from '@pages/Tasks';
 import { Favorites } from '@pages/Favorites';
@@ -20,12 +21,25 @@ import { AboutChangelog } from '@pages/AboutChangelog';
 import { AboutLicenses } from '@pages/AboutLicenses';
 import { AboutPrivacy } from '@pages/AboutPrivacy';
 import { DiagnosticsPage } from '@components/features/settings/DiagnosticsSection';
+import { GettingStartedPage } from '@pages/GettingStartedPage';
 
-export function AppRoutes() {
+interface AppRoutesProps {
+  /** True on first run (onboarding not yet completed in plain prefs). */
+  needsOnboarding?: boolean;
+}
+
+export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
   return (
     <Routes>
       <Route path="/lock" element={<Lock />} />
+      <Route
+        path="/getting-started"
+        element={needsOnboarding ? <GettingStartedPage /> : <Navigate to="/lock" replace />}
+      />
       <Route path="/diagnostics" element={<DiagnosticsPage />} />
+      {/* Root redirect lives OUTSIDE AppShell so first-run/relaunch never
+          flashes the main shell before onboarding/Lock renders. */}
+      <Route path="/" element={<Navigate to={needsOnboarding ? '/getting-started' : '/lock'} replace />} />
       <Route element={<AppShell />}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/credentials" element={<Credentials />} />
@@ -41,12 +55,12 @@ export function AppRoutes() {
         <Route path="/savings" element={<Savings />} />
         <Route path="/generator" element={<Generator />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/activity" element={<Activity />} />
         <Route path="/about" element={<About />} />
         <Route path="/about/whats-new" element={<AboutChangelog />} />
         <Route path="/about/licenses" element={<AboutLicenses />} />
         <Route path="/about/privacy" element={<AboutPrivacy />} />
-        <Route path="/" element={<Navigate to="/lock" replace />} />
         <Route path="*" element={<Navigate to="/lock" replace />} />
       </Route>
     </Routes>
