@@ -8,6 +8,8 @@ import { flushStorage } from '@lib/storage/storage';
 import { hydrateAllStores, resetVaultPersistence } from '@lib/storage/vaultPersistence';
 import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
 import { getBuildInfo } from '@lib/buildInfo';
+import { startWidgetSync } from '@lib/export/widgetSnapshot';
+import { isOnboardingComplete, getOnboardingNotificationOutcome } from '@lib/startup/onboardingState';
 import CovaLogo from '../assets/image/CovaLogo.png';
 
 const PASSWORD_INPUT_ID = 'cova-lock-password';
@@ -157,6 +159,7 @@ export function Lock(): React.ReactElement {
         await rehydrateStores();
         updateSettings({ lastUnlockedAt: new Date().toISOString() });
         await logVaultDataMetadata('after-first-time-unlock');
+        startWidgetSync();
       } catch {
         setAuthError('Could not unlock vault');
         return;
@@ -180,10 +183,18 @@ export function Lock(): React.ReactElement {
     //    This MUST happen before any store mutation (including updateSettings)
     //    so saved data is never replaced by the stores' default empty state.
     await rehydrateStores();
-    updateSettings({ lastUnlockedAt: new Date().toISOString() });
+    // Mirror the pre-unlock onboarding outcome (plain prefs) into the
+    // encrypted settings so the Settings UI reflects it.
+    updateSettings({
+      lastUnlockedAt: new Date().toISOString(),
+      onboardingComplete: isOnboardingComplete(),
+      notificationsRequested: getOnboardingNotificationOutcome() === 'granted',
+      storageRequested: true,
+    });
     await logVaultDataMetadata('after-unlock');
+    startWidgetSync();
 
-    // 7. Returning user with a correct password → vault.
+    // 7. Returning user -> dashboard (onboarding ran pre-unlock if needed).
     setFirstTime(false);
     navigate('/dashboard');
   };

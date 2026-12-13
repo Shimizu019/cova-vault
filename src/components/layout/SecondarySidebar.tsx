@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@lib/utils';
-import { User, Shield, Database } from 'lucide-react';
+import { User, Shield, Database, Bell, Smartphone } from 'lucide-react';
 
 interface SettingsItem {
   id: string;
@@ -21,7 +21,6 @@ const sections: SettingsSection[] = [
     title: 'General',
     icon: User,
     items: [
-      { id: 'account', label: 'Account', href: '/settings#account' },
       { id: 'appearance', label: 'Appearance', href: '/settings#appearance' },
       { id: 'language', label: 'Language', href: '/settings#language' },
     ],
@@ -43,11 +42,27 @@ const sections: SettingsSection[] = [
       { id: 'diagnostics', label: 'Diagnostics', href: '/settings#diagnostics' },
     ],
   },
+  {
+    id: 'notifications',
+    title: 'Notifications',
+    icon: Bell,
+    items: [
+      { id: 'notifications', label: 'Allow notifications', href: '/settings#notifications' },
+    ],
+  },
+  {
+    id: 'widget',
+    title: 'Widget',
+    icon: Smartphone,
+    items: [
+      { id: 'widget', label: 'Home Screen Widget', href: '/settings#widget' },
+    ],
+  },
 ];
 
 export function SecondarySidebar() {
   const location = useLocation();
-  const activeHash = location.hash.replace('#', '') || 'account';
+  const activeHash = location.hash.replace('#', '') || 'appearance';
 
   return (
     <nav

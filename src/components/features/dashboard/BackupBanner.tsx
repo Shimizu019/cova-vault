@@ -1,14 +1,44 @@
-import { Cloud } from 'lucide-react';
+import { useState } from 'react';
+import { Cloud, Download } from 'lucide-react';
 import { useSettingsStore, useUIStore } from '@store';
 import { formatDate } from '@lib/utils';
+import { exportEncryptedBackup } from '@lib/crypto/backup';
+import { getBackupData } from '@lib/crypto/backupData';
+import { recordBackup, isBackupCancelled, describeBackupLocation } from '@lib/crypto/backupLocation';
+import { Capacitor } from '@capacitor/core';
 
 export function BackupBanner() {
-  const { settings, updateSettings } = useSettingsStore();
+  const { settings } = useSettingsStore();
   const { addToast } = useUIStore();
+  const [isBackingUp, setIsBackingUp] = useState(false);
 
-  const handleBackup = () => {
-    updateSettings({ backupEnabled: true });
-    addToast('Backup scheduled successfully', 'success');
+  const latestPlace =
+    settings.lastBackupPlace ??
+    (settings.lastBackupLocation && settings.lastBackupFilename
+      ? describeBackupLocation(settings.lastBackupLocation, settings.lastBackupFilename)
+      : '');
+
+  const handleBackup = async () => {
+    if (isBackingUp) return;
+    setIsBackingUp(true);
+    try {
+      const result = await exportEncryptedBackup(getBackupData());
+      const place = recordBackup(result);
+      addToast(
+        Capacitor.isNativePlatform()
+          ? `Encrypted backup saved · ${place}`
+          : 'Encrypted backup downloaded',
+        'success',
+      );
+    } catch (error) {
+      if (isBackupCancelled(error)) {
+        addToast('Backup cancelled', 'info');
+      } else {
+        addToast('Backup failed. Make sure the vault is unlocked and storage is available.', 'error');
+      }
+    } finally {
+      setIsBackingUp(false);
+    }
   };
 
   return (
@@ -23,20 +53,22 @@ export function BackupBanner() {
       </div>
       <div className="flex-1 min-w-0">
         <h3 className="text-base font-semibold text-white">
-          {settings.backupEnabled ? 'Backup Active' : 'No Backup yet'}
+          {settings.lastBackupAt ? 'Backup Available' : 'No Backup yet'}
         </h3>
         <p className="text-sm text-white/80 mt-0.5">
-          {settings.backupEnabled
-            ? `Last synced ${formatDate(new Date())}`
-            : 'Your Safe Vault only lives on this website.'}
+          {settings.lastBackupAt
+            ? `Last exported ${formatDate(settings.lastBackupAt)}${latestPlace ? ` · ${latestPlace}` : ''}${settings.lastBackupFilename ? ` · ${settings.lastBackupFilename}` : ''}`
+            : 'Your vault data is stored on this device. Create an encrypted backup to keep a portable copy.'}
         </p>
       </div>
       <button
         type="button"
-        onClick={handleBackup}
-        className="px-4 py-2 rounded-lg bg-white text-cova-primary font-semibold text-sm hover:bg-white/90 transition-colors flex-shrink-0"
+        onClick={() => void handleBackup()}
+        disabled={isBackingUp}
+        className="px-4 py-2 rounded-lg bg-white text-cova-primary font-semibold text-sm hover:bg-white/90 transition-colors flex-shrink-0 disabled:opacity-60"
       >
-        {settings.backupEnabled ? 'Backup Now!' : 'Backup Now!'}
+        <Download className="w-4 h-4 inline mr-1" aria-hidden="true" />
+        {isBackingUp ? 'Creating…' : 'Backup Now'}
       </button>
     </div>
   );

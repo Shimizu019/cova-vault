@@ -180,7 +180,7 @@ export function AppShell() {
                   className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors duration-fast w-full text-left"
                   onClick={() => {
                     setUserDropdownOpen(false);
-                    navigate('/settings#account');
+                    navigate('/profile');
                   }}
                 >
                   <User className="w-4 h-4" />
@@ -192,7 +192,7 @@ export function AppShell() {
                   className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors duration-fast w-full text-left"
                   onClick={() => {
                     setUserDropdownOpen(false);
-                    navigate('/settings');
+                    navigate('/settings#appearance');
                   }}
                 >
                   <SettingsIcon className="w-4 h-4" />

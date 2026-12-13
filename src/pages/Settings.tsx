@@ -1,17 +1,14 @@
 ﻿import { useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AccountSection } from '@features/settings/AccountSection';
 import { AppearanceSection } from '@features/settings/AppearanceSection';
 import { LanguageSection } from '@features/settings/LanguageSection';
 import { SecuritySection } from '@features/settings/SecuritySection';
 import { DataSection } from '@features/settings/DataSection';
 import { DiagnosticsSection } from '@features/settings/DiagnosticsSection';
+import { NotificationsSection } from '@features/settings/NotificationsSection';
+import { WidgetSection } from '@features/settings/WidgetSection';
 
 const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
-  account: {
-    title: 'Account',
-    subtitle: 'Update your profile, avatar, and master password.',
-  },
   appearance: {
     title: 'Appearance',
     subtitle: 'Customize the look and feel of Cova.',
@@ -32,13 +29,21 @@ const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
     title: 'Diagnostics',
     subtitle: 'Persistence probe, build identity, and native storage inspection.',
   },
+  notifications: {
+    title: 'Notifications',
+    subtitle: 'Allow Cova to send notifications on this device.',
+  },
+  widget: {
+    title: 'Home Screen Widget',
+    subtitle: 'Wallet balance, tasks and savings on your home screen.',
+  },
 };
 
 export function Settings() {
   const location = useLocation();
   const activeSection = useMemo(() => {
     const hash = location.hash.replace('#', '');
-    return hash && SECTION_TITLES[hash] ? hash : 'account';
+    return hash && SECTION_TITLES[hash] ? hash : 'appearance';
   }, [location.hash]);
 
   // Scroll the active section into view when the hash changes
@@ -59,12 +64,13 @@ export function Settings() {
           <p className="text-sm text-cova-textMuted mt-1">{meta.subtitle}</p>
         </div>
 
-        {activeSection === 'account' && <AccountSection />}
         {activeSection === 'appearance' && <AppearanceSection />}
         {activeSection === 'language' && <LanguageSection />}
         {activeSection === 'security' && <SecuritySection />}
         {activeSection === 'data' && <DataSection />}
         {activeSection === 'diagnostics' && <DiagnosticsSection />}
+        {activeSection === 'notifications' && <NotificationsSection />}
+        {activeSection === 'widget' && <WidgetSection />}
       </div>
     </div>
   );
