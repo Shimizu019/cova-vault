@@ -4,4 +4,5 @@
     <string name="title_activity_main">Cova Vault</string>
     <string name="package_name">com.cova.vault</string>
     <string name="custom_url_scheme">com.cova.vault</string>
+    <string name="widget_description">Wallet balance, open tasks and savings progress</string>
 </resources>

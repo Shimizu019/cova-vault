@@ -14,6 +14,9 @@ export type FontSize = 'small' | 'medium' | 'large';
 /** Layout density */
 export type LayoutDensity = 'compact' | 'comfortable' | 'spacious';
 
+/** Where the user prefers backup/export files to be written (native only). */
+export type BackupStorageLocation = 'app' | 'documents' | 'sdcard';
+
 /** Supported UI languages */
 export type Language =
   | 'en'    // English
@@ -184,7 +187,36 @@ export interface AppSettings {
   autoLockTimeout: number;
   showPasswords: boolean;
   clipboardClearDelay: number;
+  /** Preferred folder for backup/export files (native Android/Web fallback). */
+  backupLocation?: BackupStorageLocation;
+  /** Timestamp of the most recent successful encrypted backup export. */
+  lastBackupAt?: string;
+  /** Save destination returned by the browser or Android document picker. */
+  lastBackupLocation?: string;
+  /** Filename chosen for the most recent successful backup. */
+  lastBackupFilename?: string;
+  /** Human-readable place of the most recent backup (e.g. "Internal storage · Downloads"). */
+  lastBackupPlace?: string;
+  /** Recent backup exports, newest first, so users can see where each file went. */
+  backupHistory?: BackupHistoryEntry[];
   lastUnlockedAt?: string;
+
+  /** Onboarding / getting-started flags */
+  onboardingComplete?: boolean;
+  notificationsRequested?: boolean;
+  storageRequested?: boolean;
+  widgetEnabled?: boolean;
+}
+
+/** One recorded backup export: where the file was saved and when. */
+export interface BackupHistoryEntry {
+  id: string;
+  filename: string;
+  /** Raw destination returned by the platform (Android content:// URI or web label). */
+  location: string;
+  /** Friendly, readable place derived from `location`. */
+  place: string;
+  createdAt: string;
 }
 
 export type NavItem = {

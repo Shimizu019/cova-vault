@@ -24,6 +24,11 @@ const defaultSettings: AppSettings = {
   autoLockTimeout: 5 * 60 * 1000,
   showPasswords: false,
   clipboardClearDelay: 30 * 1000,
+  backupLocation: 'documents',
+  onboardingComplete: false,
+  notificationsRequested: false,
+  storageRequested: false,
+  widgetEnabled: false,
 };
 
 const defaultUser: User = {

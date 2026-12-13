@@ -44,6 +44,13 @@ const buildInfo = {
 
 // https://vite.dev/config/
 export default defineConfig({
+  build: {
+    // Capacitor's Android WebView can be much older than the desktop browser.
+    // Vite's baseline target emits logical-assignment syntax that older
+    // WebViews cannot even parse, leaving the app stuck on the static splash.
+    // Chrome 81 is a conservative Android WebView-compatible target.
+    target: 'chrome81',
+  },
   define: {
     __BUILD_INFO__: JSON.stringify(buildInfo),
   },
