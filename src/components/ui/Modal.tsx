@@ -28,6 +28,7 @@ export function Modal({
   size = 'md',
 }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -39,6 +40,41 @@ export function Modal({
       document.removeEventListener('keydown', handleKey);
     };
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    const panel = contentRef.current;
+    if (!isOpen || !panel) return;
+    const previous = document.activeElement;
+    const focusable = () => Array.from(panel.querySelectorAll<HTMLElement>(
+      'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]'
+    )).filter((element) => element.getClientRects().length > 0);
+
+    if (!panel.contains(previous)) {
+      triggerRef.current = previous instanceof HTMLElement ? previous : null;
+      const initial = panel.querySelector<HTMLElement>('[data-initial-focus]') ?? focusable()[0];
+      initial?.focus({ preventScroll: true });
+    }
+    const keepFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const controls = focusable();
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener('keydown', keepFocus);
+    return () => {
+      document.removeEventListener('keydown', keepFocus);
+      // Strict Mode replays effects while a newly mounted dialog is still open.
+      if (!panel.isConnected) {
+        const trigger = triggerRef.current;
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        triggerRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen || typeof window === 'undefined') return null;
 
