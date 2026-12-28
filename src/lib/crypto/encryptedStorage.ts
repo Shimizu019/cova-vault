@@ -136,7 +136,13 @@ export function encryptedPersist<T>(
           log('setItem', name, `${value.length} chars`);
           const write = vaultStorage.setItem(name, value);
           pendingWrites.add(write);
-          void write.finally(() => pendingWrites.delete(write));
+          const cleanup = () => pendingWrites.delete(write);
+          // Avoid creating an unhandled rejected promise with finally().
+          // The original write still rejects for callers awaiting persistence.
+          void write.then(cleanup, () => {
+            cleanup();
+            logError('setItem failed', name);
+          });
           return write;
         },
         removeItem: (name: string) => {
