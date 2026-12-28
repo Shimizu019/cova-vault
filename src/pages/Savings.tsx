@@ -1,6 +1,8 @@
 ﻿import { useState } from 'react';
 import { PiggyBank, Plus, Trash2, Pencil, Target } from 'lucide-react';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
+import { useQuickAdd } from '@hooks/useQuickAdd';
 import { Input, Label } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
 import { EmptyState } from '@components/ui/Card';
@@ -20,7 +22,7 @@ const PRESETS = [
 export function Savings() {
   const { addToast } = useUIStore();
   const { goals, addGoal, updateGoal, removeGoal } = useSavingsStore();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(useQuickAdd());
   const [editing, setEditing] = useState<SavingsGoal | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftTarget, setDraftTarget] = useState('');
@@ -74,7 +76,7 @@ export function Savings() {
           </h1>
           <p className="text-sm text-cova-textMuted mt-1">Track your savings goals and progress</p>
         </div>
-        <Button variant="primary" onClick={() => openNew()}><Plus className="w-4 h-4" /> New Goal</Button>
+        <AddButton label="New savings goal" desktopLabel="New Goal" onClick={() => openNew()} />
       </div>
 
       {goals.length > 0 && (
@@ -105,7 +107,7 @@ export function Savings() {
       )}
 
       {goals.length === 0 ? (
-        <div className="card p-8"><EmptyState icon={<PiggyBank className="w-16 h-16 text-cova-textMuted" />} title="No savings goals yet" description="Set a goal and track your progress over time." action={<Button variant="primary" onClick={() => openNew()}><Plus className="w-4 h-4" /> Create first goal</Button>} /></div>
+        <div className="card p-4 md:p-8"><EmptyState className="py-6 md:py-20" icon={<PiggyBank className="w-16 h-16 text-cova-textMuted" />} title="No savings goals yet" description="Set a goal and track your progress over time." action={<Button variant="primary" className="hidden md:inline-flex" onClick={() => openNew()}><Plus className="w-4 h-4" /> Create first goal</Button>} /></div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {goals.map((g) => {
@@ -140,7 +142,7 @@ export function Savings() {
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editing ? 'Edit goal' : 'New savings goal'} footer={<><Button variant="secondary" onClick={() => setIsModalOpen(false)}>Cancel</Button><Button variant="primary" onClick={handleSave}>{editing ? 'Save changes' : 'Create goal'}</Button></>}>
         <div className="space-y-3">
-          <div><Label htmlFor="sav-name" required>Goal name</Label><Input id="sav-name" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="e.g. Emergency fund" autoFocus /></div>
+          <div><Label htmlFor="sav-name" required>Goal name</Label><Input id="sav-name" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="e.g. Emergency fund" data-initial-focus /></div>
           <div><Label htmlFor="sav-target" required>Target amount (PHP)</Label><Input id="sav-target" type="number" min="1" value={draftTarget} onChange={(e) => setDraftTarget(e.target.value)} placeholder="50000" /></div>
           {editing && <div><Label htmlFor="sav-current">Current saved (PHP)</Label><Input id="sav-current" type="number" min="0" value={draftCurrent} onChange={(e) => setDraftCurrent(e.target.value)} placeholder="0" /></div>}
         </div>
