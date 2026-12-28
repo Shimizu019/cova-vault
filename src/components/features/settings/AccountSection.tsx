@@ -4,8 +4,10 @@ import { Input, Label } from '@components/ui/Input';
 import { useSettingsStore, useUIStore } from '@store';
 import { useNavigate } from 'react-router-dom';
 import { getInitials } from '@lib/utils';
+import { clearVaultPin } from '@lib/auth/vaultPin';
+import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
 import { setMasterPassword } from '@lib/auth/authStorage';
-import { getVaultKey, reencryptVault, setVaultKey } from '@lib/crypto/vaultStorage';
+import { getVaultKey, unlockMethod, reencryptVault, setVaultKey } from '@lib/crypto/vaultStorage';
 
 export function AccountSection({ showPasswordChange = true }: { showPasswordChange?: boolean }) {
   const { user, updateUser } = useSettingsStore();
@@ -64,6 +66,7 @@ export function AccountSection({ showPasswordChange = true }: { showPasswordChan
     if (isSavingPassword) return;
     setPasswordErr(null);
 
+    if (newPassword !== newPassword.trim()) return setPasswordErr('Remove spaces at the start or end.');
     if (!newPassword) {
       setPasswordErr('New password is required');
       return;
@@ -80,18 +83,20 @@ export function AccountSection({ showPasswordChange = true }: { showPasswordChan
     setIsSavingPassword(true);
     try {
       const oldKey = getVaultKey();
-      if (!oldKey) {
-        addToast('Vault is locked. Please unlock first.', 'error');
+      if (!oldKey || unlockMethod() !== 'password') {
+        addToast('Unlock with your master password first.', 'error');
         setIsSavingPassword(false);
         return;
       }
+      await flushEncryptedPersistence();
+      await clearVaultPin();
       const newKey = await reencryptVault(oldKey, newPassword);
       setVaultKey(newKey);
       await setMasterPassword(newPassword);
       addToast('Master password updated. Please unlock with your new password.', 'success');
       setNewPassword('');
       setConfirmPassword('');
-      navigate('/lock');
+      navigate('/lock', { replace: true });
     } catch {
       addToast('Could not update master password', 'error');
     } finally {
