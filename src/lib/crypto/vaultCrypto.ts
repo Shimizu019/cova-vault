@@ -16,16 +16,28 @@ function getDecoder(): TextDecoder {
   return new TextDecoder();
 }
 
-export async function deriveKey(password: string, salt?: Uint8Array): Promise<VaultCryptoKey> {
-  const baseSalt = salt ?? crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
-  const keyMaterial = await crypto.subtle.importKey(
+async function passwordMaterial(password: string) {
+  return crypto.subtle.importKey(
     'raw',
     getEncoder().encode(password),
     'PBKDF2',
     false,
-    ['deriveKey']
+    ['deriveKey', 'deriveBits']
   );
+}
 
+// Only for PIN enrollment. Never export or make the live vault key extractable.
+export async function deriveVaultBytes(password: string, salt: Uint8Array<ArrayBuffer>) {
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    await passwordMaterial(password),
+    KEY_LENGTH
+  ));
+}
+
+export async function deriveKey(password: string, salt?: Uint8Array): Promise<VaultCryptoKey> {
+  const baseSalt = salt ?? crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
+  const keyMaterial = await passwordMaterial(password);
   const key = await crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
