@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { unlockMethod } from '@lib/crypto/vaultStorage';
 import { AppShell } from '@layout/AppShell';
 import { Dashboard } from '@pages/Dashboard';
 import { Credentials } from '@pages/Credentials';
@@ -28,6 +29,10 @@ interface AppRoutesProps {
   needsOnboarding?: boolean;
 }
 
+function UnlockedShell() {
+  return unlockMethod() ? <AppShell /> : <Navigate to="/lock" replace />;
+}
+
 export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
   return (
     <Routes>
@@ -40,7 +45,7 @@ export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
       {/* Root redirect lives OUTSIDE AppShell so first-run/relaunch never
           flashes the main shell before onboarding/Lock renders. */}
       <Route path="/" element={<Navigate to={needsOnboarding ? '/getting-started' : '/lock'} replace />} />
-      <Route element={<AppShell />}>
+      <Route element={<UnlockedShell />}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/credentials" element={<Credentials />} />
         <Route path="/notes" element={<Notes />} />
