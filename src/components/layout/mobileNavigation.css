@@ -1,0 +1,68 @@
+@media (max-width: 767px) {
+  .mobile-shell {
+    --nav-width: min(86vw, 420px);
+    --nav-inset: calc(16px + env(safe-area-inset-bottom));
+    --control-size: 52px;
+    --nav-padding: 6px;
+    --nav-height: calc(var(--control-size) + 2 * (var(--nav-padding) + 1px));
+    --add-bottom: calc(var(--nav-inset) + var(--nav-height) + 12px);
+    --controls-top: var(--add-bottom);
+  }
+
+  .mobile-shell:has(.mobile-add) {
+    --controls-top: calc(var(--add-bottom) + var(--control-size) + 12px);
+  }
+
+  .mobile-nav {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    bottom: var(--nav-inset);
+    width: var(--nav-width);
+    padding: var(--nav-padding);
+  }
+
+  .mobile-nav a,
+  .mobile-add {
+    height: var(--control-size);
+  }
+
+  .mobile-add {
+    width: var(--control-size);
+    right: calc((100vw - var(--nav-width)) / 2);
+    bottom: var(--add-bottom);
+  }
+
+  /* On short, wide screens, keep both controls in one centered row. */
+  @media (min-width: 480px) and (max-height: 480px) {
+    .mobile-shell:has(.mobile-add) {
+      --controls-top: var(--add-bottom);
+      --add-space: calc(var(--control-size) + 12px);
+    }
+
+    .mobile-shell:has(.mobile-add) .mobile-nav {
+      inset-inline-end: var(--add-space);
+      width: calc(var(--nav-width) - var(--add-space));
+    }
+
+    .mobile-add {
+      bottom: calc(var(--nav-inset) + (var(--nav-height) - var(--control-size)) / 2);
+    }
+  }
+
+  /* Let content scroll behind the controls and bring the last row fully above them. */
+  .mobile-content {
+    padding-bottom: var(--controls-top);
+    scroll-padding-bottom: var(--controls-top);
+  }
+
+  .mobile-toasts {
+    bottom: var(--controls-top);
+  }
+
+  /* Modals are portalled to body. Keep the page's scroll position intact. */
+  body:has(> .modal-overlay) :is(.mobile-nav, .mobile-add),
+  .mobile-shell main[inert] :is(.mobile-nav, .mobile-add) {
+    visibility: hidden;
+  }
+}
