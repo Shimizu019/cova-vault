@@ -1,6 +1,8 @@
 ﻿import { useState, useMemo } from 'react';
 import { FileText, Plus, Search, Star, MoreVertical, Trash2, Pencil, Eye, StickyNote } from 'lucide-react';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
+import { useQuickAdd } from '@hooks/useQuickAdd';
 import { Input, Label } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
 import { Dropdown } from '@components/ui/Dropdown';
@@ -20,7 +22,7 @@ export function Notes() {
 
   const [search, setSearch] = useState('');
   const [showFavorites, setShowFavorites] = useState(false);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(useQuickAdd());
   const [editing, setEditing] = useState<Note | null>(null);
   const [viewing, setViewing] = useState<Note | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
@@ -109,17 +111,18 @@ export function Notes() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cova-textMuted pointer-events-none" />
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes..." className="input pl-9 pr-3 w-full" aria-label="Search notes" />
           </div>
-          <Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> New Note</Button>
+          <AddButton label="New Note" onClick={openNew} />
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card p-8">
+        <div className="card p-4 md:p-8">
           <EmptyState
+            className="py-6 md:py-20"
             icon={<StickyNote className="w-16 h-16 text-cova-textMuted" />}
             title={showFavorites ? 'No favorite notes' : 'No notes yet'}
             description={showFavorites ? 'Tap the star on any note to favorite it.' : 'Capture your private thoughts, ideas, and snippets.'}
-            action={!showFavorites ? <Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> Create note</Button> : undefined}
+            action={!showFavorites ? <Button variant="primary" className="hidden md:inline-flex" onClick={openNew}><Plus className="w-4 h-4" /> Create note</Button> : undefined}
           />
         </div>
       ) : (
@@ -166,7 +169,7 @@ export function Notes() {
         <div className="space-y-3">
           <div>
             <Label htmlFor="note-title" required>Title</Label>
-            <Input id="note-title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="e.g. Bank PIN recovery" autoFocus />
+            <Input id="note-title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="e.g. Bank PIN recovery" data-initial-focus />
           </div>
           <div>
             <Label htmlFor="note-content">Content</Label>
