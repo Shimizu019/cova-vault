@@ -224,7 +224,8 @@ function liveTokenHits(moduleKey: ModuleKey, token: string): number {
         ...notes.notes.filter((n) => n.favorite).map((n) => n.title),
       ].filter(hasToken).length;
     case 'calendar':
-      return tasks.tasks.filter((t) => hasToken(t.title) && !!t.dueDate).length;
+      return tasks.tasks.filter((t) => hasToken(t.title) && !!t.dueDate).length
+        + tasks.reminders.filter((r) => hasToken(r.title)).length;
     case 'auth':
       // Auth is verified by hash presence, not by a seeded marker token.
       return 0;
@@ -600,7 +601,7 @@ const MODULE_STORES: Record<Exclude<ModuleKey, 'auth'>, string[]> = {
 const STORE_ARRAY_FIELDS: Record<string, string[]> = {
   'cova-credential-store': ['credentials', 'folders'],
   'cova-note-store': ['notes', 'folders'],
-  'cova-task-store': ['tasks', 'folders'],
+  'cova-task-store': ['tasks', 'folders', 'reminders'],
   'cova-wallet-store': ['records', 'budgets'],
   'cova-savings-store': ['goals'],
 };
