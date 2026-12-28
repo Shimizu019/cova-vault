@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BackupPickerPlugin.class);
+        registerPlugin(VaultPinPlugin.class);
         registerPlugin(CovaWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
