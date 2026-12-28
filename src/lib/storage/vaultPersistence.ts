@@ -41,9 +41,10 @@
  * They are derived from the stores below, and are counted as such:
  *   Folders           → `folders` in credential / note / task stores
  *   Favorites         → `favorite: true` in credential / note stores
- *   Calendar/Schedule → tasks having a `dueDate`
+ *   Calendar/Schedule → dated tasks and date-only reminders
  */
 import { getStorage } from './storage';
+import { isReminderList } from '../calendar';
 import { readStoreEnvelope, type PersistEnvelope } from '../crypto/vaultStorage';
 import {
   markStoreHydrated,
@@ -109,9 +110,14 @@ export const VAULT_STORES: VaultStoreDescriptor[] = [
   {
     key: 'cova-task-store',
     label: 'Tasks',
-    countFields: ['tasks', 'folders'],
+    countFields: ['tasks', 'folders', 'reminders'],
     read: () => asApi(useTaskStore).getState(),
-    apply: (s) => asApi(useTaskStore).setState(s),
+    apply: (s) => {
+      // Older vaults stored only tasks and folders.
+      const reminders = s.reminders === undefined ? [] : s.reminders;
+      if (!isReminderList(reminders)) throw new Error('Invalid calendar reminders');
+      asApi(useTaskStore).setState({ ...s, reminders });
+    },
   },
   {
     key: 'cova-wallet-store',
@@ -332,5 +338,5 @@ export function getDerivedCounts(): Record<string, number> {
     ? (tasks.tasks as Array<{ dueDate?: string }>).filter((t) => !!t.dueDate).length
     : 0;
 
-  return { folders, favorites, scheduled };
+  return { folders, favorites, scheduled: scheduled + useTaskStore.getState().reminders.length };
 }
