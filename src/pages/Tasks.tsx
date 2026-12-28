@@ -1,6 +1,8 @@
 ﻿import { useState, useMemo } from 'react';
 import { CheckSquare, Plus, Search, MoreVertical, Trash2, Pencil, CalendarDays, Filter } from 'lucide-react';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
+import { useQuickAdd } from '@hooks/useQuickAdd';
 import { Input, Label } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
 import { Dropdown } from '@components/ui/Dropdown';
@@ -11,6 +13,7 @@ import { useMoveToFolder } from '@hooks/useMoveToFolder';
 import { useNavigate } from 'react-router-dom';
 import type { Task } from '@lib/types';
 import { formatDate } from '@lib/utils';
+import { hasTimeRange, localDay, taskDate, taskTime } from '@lib/calendar';
 
 const STATUS_LABELS = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' };
 const STATUS_COLORS = {
@@ -32,7 +35,7 @@ export function Tasks() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<Task['status'] | 'all'>('all');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(useQuickAdd());
   const [editing, setEditing] = useState<Task | null>(null);
 
   const [draftTitle, setDraftTitle] = useState('');
@@ -74,14 +77,18 @@ export function Tasks() {
   const openEdit = (t: Task) => {
     setEditing(t);
     setDraftTitle(t.title); setDraftDesc(t.description || '');
-    setDraftPriority(t.priority); setDraftDue(t.dueDate || ''); setDraftFolderId(t.folderId);
+    setDraftPriority(t.priority); setDraftDue(taskDate(t)); setDraftFolderId(t.folderId);
     setIsModalOpen(true);
   };
 
   const handleSave = () => {
     if (!draftTitle.trim()) { addToast('Title is required', 'error'); return; }
     if (editing) {
-      updateTask(editing.id, { title: draftTitle.trim(), description: draftDesc, priority: draftPriority, dueDate: draftDue || undefined, folderId: draftFolderId });
+      updateTask(editing.id, {
+        title: draftTitle.trim(), description: draftDesc, priority: draftPriority,
+        dueDate: draftDue || undefined, folderId: draftFolderId,
+        ...(!draftDue && { startTime: undefined, endTime: undefined }),
+      });
       addToast('Task updated', 'success');
     } else {
       addTask({ title: draftTitle.trim(), description: draftDesc, priority: draftPriority, dueDate: draftDue || undefined, status: 'todo', folderId: draftFolderId });
@@ -120,12 +127,12 @@ export function Tasks() {
               { label: 'Done', onClick: () => setStatusFilter('done') },
             ]}
           />
-          <Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> New Task</Button>
+          <AddButton label="New Task" onClick={openNew} />
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card p-8"><EmptyState icon={<CheckSquare className="w-16 h-16 text-cova-textMuted" />} title="No tasks yet" description="Stay on top of your work by creating tasks." action={<Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> Create task</Button>} /></div>
+        <div className="card p-4 md:p-8"><EmptyState className="py-6 md:py-20" icon={<CheckSquare className="w-16 h-16 text-cova-textMuted" />} title="No tasks yet" description="Stay on top of your work by creating tasks." action={<Button variant="primary" className="hidden md:inline-flex" onClick={openNew}><Plus className="w-4 h-4" /> Create task</Button>} /></div>
       ) : (
         <div className="space-y-2">
           {filtered.map((t) => (
@@ -135,7 +142,7 @@ export function Tasks() {
               </button>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`font-medium ${t.status === 'done' ? 'line-through text-cova-textMuted' : 'text-cova-text'}`}>{t.title}</span>
+                  <span className={`font-medium [overflow-wrap:anywhere] ${t.status === 'done' ? 'line-through text-cova-textMuted' : 'text-cova-text'}`}>{t.title}</span>
                   <span className={'badge ' + PRIORITY_COLORS[t.priority]}>{t.priority}</span>
                   <span className={'badge ' + STATUS_COLORS[t.status]}>{STATUS_LABELS[t.status]}</span>
                   {t.folderId && folders.find((f) => f.id === t.folderId) && (
@@ -143,7 +150,13 @@ export function Tasks() {
                   )}
                 </div>
                 {t.description && <p className="text-sm text-cova-textSecondary mt-1 truncate">{t.description}</p>}
-                {t.dueDate && <p className="text-xs text-cova-textMuted mt-1 flex items-center gap-1"><CalendarDays className="w-3 h-3" />{formatDate(t.dueDate)}</p>}
+                {t.dueDate && (
+                  <p className="text-xs text-cova-textMuted mt-1 flex flex-wrap items-center gap-1">
+                    <CalendarDays className="w-3 h-3" aria-hidden="true" />
+                    {formatDate(localDay(taskDate(t)))}
+                    {hasTimeRange(t) && <span className="text-cova-textSecondary">{taskTime(t)}</span>}
+                  </p>
+                )}
               </div>
               <Dropdown
                 align="right"
@@ -163,7 +176,7 @@ export function Tasks() {
         <div className="space-y-3">
           <div>
             <Label htmlFor="task-title" required>Title</Label>
-            <Input id="task-title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="What needs to be done?" autoFocus />
+            <Input id="task-title" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="What needs to be done?" data-initial-focus />
           </div>
           <div>
             <Label htmlFor="task-desc">Description</Label>
