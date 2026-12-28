@@ -4,6 +4,8 @@ import {
 } from 'lucide-react';
 import lockLogo from '../assets/image/lockLogo.png';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
+import { useQuickAdd } from '@hooks/useQuickAdd';
 import { Dropdown } from '@components/ui/Dropdown';
 import { EmptyState } from '@components/ui/Card';
 import { useCredentialStore, useUIStore } from '@store';
@@ -18,7 +20,7 @@ export function Credentials() {
 
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(useQuickAdd());
   const [editingCred, setEditingCred] = useState<Credential | null>(null);
 
   const allTags = useMemo(() => [...new Set(credentials.flatMap((c) => c.tags))], [credentials]);
@@ -105,20 +107,19 @@ export function Credentials() {
             />
           </div>
 
-          <Button variant="primary" onClick={handleNew}>
-            <Plus className="w-4 h-4" /> New
-          </Button>
+          <AddButton label="New credential" desktopLabel="New" onClick={handleNew} />
         </div>
       </div>
 
       {filteredCreds.length === 0 ? (
-        <div className="card p-8">
+        <div className="card p-4 md:p-8">
           <EmptyState
-            icon={<img src={lockLogo} alt="" className="w-24 h-24 opacity-50" />}
+            className="py-6 md:py-20"
+            icon={<img src={lockLogo} alt="" className="w-16 h-16 md:w-24 md:h-24 opacity-50" />}
             title="NO CREDENTIAL HAS FOUND!"
             description="Start by creating your first credential to keep your passwords safe."
             action={
-              <Button variant="primary" onClick={handleNew}>
+              <Button variant="primary" className="hidden md:inline-flex" onClick={handleNew}>
                 <Plus className="w-4 h-4" /> Create credential
               </Button>
             }
