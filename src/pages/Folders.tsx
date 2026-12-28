@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Folder as FolderIcon, Plus, Trash2, Pencil, FolderOpen, ArrowLeft, Key, FileText, CheckSquare } from "lucide-react";
 import { Button } from "@components/ui/Button";
+import { AddButton } from "@components/ui/AddButton";
 import { Input, Label } from "@components/ui/Input";
 import { Modal } from "@components/ui/Modal";
 import { EmptyState } from "@components/ui/Card";
@@ -158,7 +159,7 @@ export function Folders() {
           </h1>
           <p className="text-sm text-cova-textMuted mt-1">Organize your credentials, notes, and tasks into folders</p>
         </div>
-        <Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> New Folder</Button>
+        <AddButton label="New Folder" onClick={openNew} />
       </div>
 
       {noFolderCreds.length > 0 && (
@@ -195,8 +196,8 @@ export function Folders() {
       )}
 
       {folders.length === 0 && noFolderCreds.length === 0 && noFolderNotes.length === 0 && noFolderTasks.length === 0 ? (
-        <div className="card p-8">
-          <EmptyState icon={<FolderIcon className="w-16 h-16 text-cova-textMuted" />} title="No folders yet" description="Create folders to organize your credentials, notes, and tasks." action={<Button variant="primary" onClick={openNew}><Plus className="w-4 h-4" /> Create folder</Button>} />
+        <div className="card p-4 md:p-8">
+          <EmptyState className="py-6 md:py-20" icon={<FolderIcon className="w-16 h-16 text-cova-textMuted" />} title="No folders yet" description="Create folders to organize your credentials, notes, and tasks." action={<Button variant="primary" className="hidden md:inline-flex" onClick={openNew}><Plus className="w-4 h-4" /> Create folder</Button>} />
         </div>
       ) : folders.length === 0 ? null : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -221,7 +222,7 @@ export function Folders() {
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editing ? "Rename folder" : "New folder"} footer={<><Button variant="secondary" onClick={() => setIsModalOpen(false)}>Cancel</Button><Button variant="primary" onClick={handleSave}>{editing ? "Save" : "Create"}</Button></>}>
         <div>
           <Label htmlFor="folder-name" required>Folder name</Label>
-          <Input id="folder-name" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="e.g. Work accounts" autoFocus />
+          <Input id="folder-name" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="e.g. Work accounts" data-initial-focus />
         </div>
       </Modal>
     </div>
