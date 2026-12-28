@@ -1,14 +1,37 @@
 import { create } from "zustand";
-import type { Task, Folder, ActivityItem } from "../types";
+import type { Task, Folder, ActivityItem, CalendarReminder } from "../types";
 import { generateId } from "../utils";
 import { useActivityStore } from "./activityStore";
-import { encryptedPersist } from "../crypto/encryptedStorage";
+import { encryptedPersist, isStoreHydrated } from "../crypto/encryptedStorage";
+import { isVaultUnlocked } from "../crypto/vaultStorage";
+
+const STORE_NAME = "cova-task-store";
+
+type ScheduleFields = Pick<Task, "title" | "startTime" | "endTime"> & { dueDate: string };
+type NewTask = Omit<Task, "id" | "createdAt" | "updatedAt">;
+
+function newTaskRecord(task: NewTask): Task {
+  const now = new Date().toISOString();
+  return { ...task, id: generateId(), createdAt: now, updatedAt: now };
+}
+
+function updatedTasks(tasks: Task[], id: string, updates: Partial<Task>) {
+  return tasks.map((t) =>
+    t.id === id ? { ...t, ...updates, updatedAt: new Date().toISOString() } : t
+  );
+}
 
 interface TaskState {
   tasks: Task[];
+  reminders: CalendarReminder[];
   folders: Folder[];
 
-  addTask: (task: Omit<Task, "id" | "createdAt" | "updatedAt">) => Task;
+  saveReminder: (entry: Pick<CalendarReminder, "date" | "title">, id?: string) => Promise<void>;
+  deleteReminder: (id: string) => Promise<void>;
+  saveBlock: (entry: ScheduleFields, id?: string) => Promise<void>;
+  setCompleted: (id: string, done: boolean) => Promise<void>;
+
+  addTask: (task: NewTask) => Task;
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   toggleStatus: (id: string) => void;
@@ -32,21 +55,45 @@ export const useTaskStore = create<TaskState>()(
   encryptedPersist(
     (set, get) => ({
       tasks: [],
+      reminders: [],
       folders: [],
 
-      addTask: (task) => {
+      saveReminder: async ({ title, date }, id) => {
+        if (id && !get().reminders.some((r) => r.id === id)) throw new Error("Reminder no longer available");
         const now = new Date().toISOString();
-        const newTask: Task = { ...task, id: generateId(), createdAt: now, updatedAt: now };
+        const reminders = id
+          ? get().reminders.map((r) => r.id === id ? { ...r, title, date, updatedAt: now } : r)
+          : [...get().reminders, { id: generateId(), title, date, createdAt: now, updatedAt: now }];
+        return saveCalendarChange({ reminders }, id ? "Reminder updated" : "Reminder added", title);
+      },
+      deleteReminder: async (id) => {
+        const reminder = get().reminders.find((r) => r.id === id);
+        if (!reminder) throw new Error("Reminder no longer available");
+        const reminders = get().reminders.filter((r) => r.id !== id);
+        await saveCalendarChange({ reminders }, "Reminder deleted", reminder.title);
+      },
+      saveBlock: async (entry, id) => {
+        if (id && !get().tasks.some((task) => task.id === id)) throw new Error("Task no longer available");
+        const tasks = id
+          ? updatedTasks(get().tasks, id, entry)
+          : [newTaskRecord({ ...entry, priority: "medium", status: "todo" }), ...get().tasks];
+        return saveCalendarChange({ tasks }, id ? "Schedule updated" : "Schedule block added", entry.title);
+      },
+      setCompleted: async (id, done) => {
+        const task = get().tasks.find((t) => t.id === id);
+        if (!task) throw new Error("Task no longer available");
+        const tasks = updatedTasks(get().tasks, id, { status: done ? "done" : "todo" });
+        await saveCalendarChange({ tasks }, done ? "Task completed" : "Task reopened", task.title);
+      },
+
+      addTask: (task) => {
+        const newTask = newTaskRecord(task);
         set((s) => ({ tasks: [newTask, ...s.tasks] }));
         pushActivity({ type: "tasks", title: "Task created", detail: task.title });
         return newTask;
       },
       updateTask: (id, updates) => {
-        set((s) => ({
-          tasks: s.tasks.map((t) =>
-            t.id === id ? { ...t, ...updates, updatedAt: new Date().toISOString() } : t
-          ),
-        }));
+        set((s) => ({ tasks: updatedTasks(s.tasks, id, updates) }));
         const task = get().tasks.find((t) => t.id === id);
         if (task) {
           pushActivity({ type: "tasks", title: "Task updated", detail: task.title });
@@ -129,11 +176,34 @@ export const useTaskStore = create<TaskState>()(
       },
     }),
     {
-      name: "cova-task-store",
+      name: STORE_NAME,
       partialize: (state) => ({
         tasks: state.tasks,
+        reminders: state.reminders,
         folders: state.folders,
       }),
     }
   )
 );
+
+// Zustand persist returns the encrypted write from setState. Roll back a
+// failed optimistic edit only if no subsequent mutation has superseded it.
+async function saveCalendarChange(
+  patch: Pick<TaskState, "tasks"> | Pick<TaskState, "reminders">,
+  title: string,
+  detail: string,
+) {
+  if (!isVaultUnlocked() || !isStoreHydrated(STORE_NAME)) throw new Error("Tasks unavailable");
+  const before = useTaskStore.getState();
+  const write = useTaskStore.setState(patch);
+  const after = useTaskStore.getState();
+  try {
+    await write;
+  } catch (error) {
+    if (useTaskStore.getState() === after && isVaultUnlocked()) {
+      await useTaskStore.setState({ tasks: before.tasks, reminders: before.reminders });
+    }
+    throw error;
+  }
+  pushActivity({ type: "tasks" in patch ? "tasks" : "calendar", title, detail });
+}
