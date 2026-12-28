@@ -71,7 +71,7 @@ export function CredentialForm({ initial, onSubmit }: CredentialFormProps) {
         <div>
           <Label htmlFor="cred-name" required>Website Name</Label>
           <Input id="cred-name" value={name} onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Google Workspace" error={errors.name} autoFocus />
+            placeholder="e.g. Google Workspace" error={errors.name} data-initial-focus />
         </div>
         <div>
           <Label htmlFor="cred-username" required>Username</Label>
