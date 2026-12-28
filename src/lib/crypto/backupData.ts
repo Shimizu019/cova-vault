@@ -16,6 +16,7 @@ export function getBackupData() {
     notes: useNoteStore.getState().notes,
     noteFolders: useNoteStore.getState().folders,
     tasks: useTaskStore.getState().tasks,
+    reminders: useTaskStore.getState().reminders,
     taskFolders: useTaskStore.getState().folders,
     wallet: {
       wallets: useWalletStore.getState().wallets,
