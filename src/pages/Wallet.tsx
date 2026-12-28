@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Plus, Wallet as WalletIcon, Landmark, Smartphone, Trash2, TrendingDown } from 'lucide-react';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
+import { useQuickAdd } from '@hooks/useQuickAdd';
 import { Input } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
 import { ConfirmDialog } from '@components/ui/ConfirmDialog';
@@ -18,7 +20,7 @@ export function Wallet() {
   } = useWalletStore();
   const { addToast } = useUIStore();
 
-  const [isWalletOpen, setIsWalletOpen] = useState(false);
+  const [isWalletOpen, setIsWalletOpen] = useState(useQuickAdd());
   const [walletName, setWalletName] = useState('');
   const [walletType, setWalletType] = useState<'cash' | 'digital' | 'bank' | 'other'>('cash');
   const [walletAmount, setWalletAmount] = useState('');
@@ -103,9 +105,7 @@ export function Wallet() {
           <h1 className="text-2xl font-bold text-cova-text"><span className="text-gradient">Wallet</span></h1>
           <p className="text-sm text-cova-textMuted mt-1">Manage your wallets.</p>
         </div>
-        <Button variant="primary" onClick={() => setIsWalletOpen(true)} className="w-full sm:w-auto justify-center min-h-12">
-          <Plus className="w-4 h-4" /> Add Wallet
-        </Button>
+        <AddButton label="Add Wallet" onClick={() => setIsWalletOpen(true)} className="min-h-12" />
       </div>
 
       {wallets.length === 0 ? (
@@ -114,7 +114,7 @@ export function Wallet() {
           title="No wallets yet"
           description="Add your first wallet to start managing your money."
           action={
-            <Button variant="primary" onClick={() => setIsWalletOpen(true)} className="min-h-11">
+            <Button variant="primary" onClick={() => setIsWalletOpen(true)} className="hidden md:inline-flex min-h-11">
               <Plus className="w-4 h-4" /> Add Wallet
             </Button>
           }
@@ -182,6 +182,7 @@ export function Wallet() {
             <label className="label" htmlFor="wallet-name">Wallet Name</label>
             <Input
               id="wallet-name"
+              data-initial-focus
               value={walletName}
               onChange={(e) => setWalletName(e.target.value)}
               placeholder="e.g. GCash, Maya, Cash"
