@@ -23,10 +23,22 @@ interface VaultStorageEngine {
 }
 
 let vaultKey: CryptoKey | null = null;
+let sessionMethod: 'pin' | 'password' | null = null;
+
+export function completeUnlock(method: 'pin' | 'password') {
+  if (!vaultKey) throw new Error('Vault is locked');
+  sessionMethod = method;
+}
+
+export function unlockMethod() {
+  return sessionMethod;
+}
+
 const VAULT_SALT_KEY = 'cova:vault-salt';
 
 export function setVaultKey(key: CryptoKey | null) {
   log('setVaultKey', key ? 'SET' : 'CLEARED');
+  sessionMethod = null;
   vaultKey = key;
 }
 
@@ -296,6 +308,7 @@ export async function purgeVaultData() {
 }
 
 export async function reencryptVault(oldKey: CryptoKey, newPassword: string): Promise<CryptoKey> {
+  if (sessionMethod !== 'password' || vaultKey !== oldKey) throw new Error('Master password required');
   const { key: newKey, salt: newSalt } = await deriveKey(newPassword);
   await setVaultSalt(newSalt);
   
