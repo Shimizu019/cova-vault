@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useUIStore } from '@store';
+import { home } from '@routes/mobileDestinations';
+import { QuickAdd } from './QuickAdd';
+import './mobileNavigation.css';
+import { BottomNavigation } from './BottomNavigation';
 import { PrimarySidebar } from './PrimarySidebar';
 import { SecondarySidebar } from './SecondarySidebar';
 import { Menu, Search, ChevronDown, X, User, Settings as SettingsIcon, LogOut, Lock } from 'lucide-react';
@@ -29,10 +33,20 @@ export function AppShell() {
 
   useEffect(() => {
     const mql = window.matchMedia('(max-width: 767px)');
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    const closeDrawer = () => setMobileNavOpen(false);
+    const handler = (e: MediaQueryListEvent) => {
+      closeDrawer();
+      setIsMobile(e.matches);
+    };
     mql.addEventListener('change', handler);
-    return () => mql.removeEventListener('change', handler);
+    window.addEventListener('popstate', closeDrawer);
+    return () => {
+      mql.removeEventListener('change', handler);
+      window.removeEventListener('popstate', closeDrawer);
+    };
   }, []);
+
+  const contentRef = useRef<HTMLDivElement>(null);
 
   // Close user dropdown on outside click
   useEffect(() => {
@@ -50,10 +64,9 @@ export function AppShell() {
   const shouldCollapse = sidebarCollapsed || location.pathname.startsWith('/settings');
   const showSecondarySidebar = location.pathname.startsWith('/settings');
 
-  // Close mobile drawer on route change
   useEffect(() => {
-    setMobileNavOpen(false);
-  }, [location.pathname]);
+    if (isMobile) contentRef.current?.scrollTo(0, 0);
+  }, [location.pathname, isMobile]);
 
   // Update html lang attr for accessibility
   useEffect(() => {
@@ -61,7 +74,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="flex h-screen w-full bg-cova-bg text-cova-text overflow-hidden">
+    <div className="mobile-shell flex h-dvh w-full bg-cova-bg text-cova-text overflow-hidden">
       {/* Desktop primary sidebar (hidden on mobile) */}
       <div className="hidden md:block">
         <PrimarySidebar collapsed={shouldCollapse} />
@@ -85,6 +98,10 @@ export function AppShell() {
         role="dialog"
         aria-modal="true"
         aria-label="Mobile navigation"
+        inert={!mobileNavOpen}
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('a')) setMobileNavOpen(false);
+        }}
       >
         <div className="relative h-full">
           <PrimarySidebar collapsed={false} />
@@ -101,12 +118,12 @@ export function AppShell() {
 
       {showSecondarySidebar && settingsNavOpen && <SecondarySidebar />}
 
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <main inert={isMobile && mobileNavOpen} className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Topbar */}
         <header className="flex-shrink-0 bg-cova-bg border-b border-cova-border px-3 sm:px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-2 sm:gap-3">
           <button
             type="button"
-             onClick={() => {
+            onClick={() => {
               if (isMobile) {
                 setMobileNavOpen(true);
               } else if (showSecondarySidebar) {
@@ -116,7 +133,7 @@ export function AppShell() {
               }
             }}
             className="p-2.5 rounded-lg text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors"
-            aria-label={showSecondarySidebar
+            aria-label={isMobile ? 'Open navigation' : showSecondarySidebar
               ? (settingsNavOpen ? 'Hide settings navigation' : 'Show settings navigation')
               : (shouldCollapse ? 'Expand sidebar' : 'Collapse sidebar')}
           >
@@ -249,13 +266,18 @@ export function AppShell() {
         </header>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto bg-cova-bg pb-[env(safe-area-inset-bottom)]">
+        <div
+          ref={contentRef}
+          className="mobile-content flex-1 overflow-auto bg-cova-bg md:pb-[env(safe-area-inset-bottom)]"
+        >
           <Outlet />
+          {isMobile && location.pathname === home.to && <QuickAdd />}
         </div>
+        {isMobile && <BottomNavigation pathname={location.pathname} />}
       </main>
 
       {/* Toasts */}
-      <div className="fixed bottom-5 right-5 left-5 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="mobile-toasts fixed right-5 left-5 sm:left-auto md:bottom-5 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
