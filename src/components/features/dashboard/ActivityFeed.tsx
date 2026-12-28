@@ -20,6 +20,7 @@ const statusColors: Record<ItemStatus, string> = {
   tasks: 'bg-cova-tasks',
   wallet: 'bg-cova-notes',
   savings: 'bg-cova-savings',
+  calendar: 'bg-cova-primary',
 };
 
 export function ActivityFeed({ title, activities, color = 'all' }: ActivityFeedProps) {
