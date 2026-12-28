@@ -30,7 +30,7 @@ const sections: SettingsSection[] = [
     title: 'Security',
     icon: Shield,
     items: [
-      { id: 'security', label: 'Security & 2FA', href: '/settings#security' },
+      { id: 'security', label: 'Vault security', href: '/settings#security' },
     ],
   },
   {
