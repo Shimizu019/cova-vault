@@ -4,13 +4,15 @@ import { useCredentialStore, useSettingsStore, useNoteStore, useUIStore, useActi
 import { setVaultKey } from '@lib/crypto/vaultStorage';
 import { resetVaultPersistence } from '@lib/storage/vaultPersistence';
 import { exportEncryptedBackup, importEncryptedBackup } from '@lib/crypto/backup';
+import { clearVaultPin } from '@lib/auth/vaultPin';
 import { purgeVaultData } from '@lib/crypto/vaultStorage';
 import { Capacitor } from '@capacitor/core';
 import { getBackupData } from '@lib/crypto/backupData';
 import { recordBackup, isBackupCancelled, backupEntryPlace } from '@lib/crypto/backupLocation';
 import { useMemo, useState } from 'react';
 import { formatDateTime, formatRelativeTime } from '@lib/utils';
-import type { BackupHistoryEntry } from '@lib/types';
+import { isReminderList, hasTimeRange } from '@lib/calendar';
+import type { BackupHistoryEntry, Task } from '@lib/types';
 
 export function DataSection() {
   const { credentials } = useCredentialStore();
@@ -91,7 +93,8 @@ export function DataSection() {
           folders?: any[];
           notes?: any[];
           noteFolders?: any[];
-          tasks?: any[];
+          tasks?: Task[];
+          reminders?: unknown;
           taskFolders?: any[];
           wallet?: { wallets?: any[]; records?: any[]; startingBalance?: number; budgets?: any[] };
           savings?: any[];
@@ -100,12 +103,26 @@ export function DataSection() {
           user?: any;
         };
 
+        const { reminders, tasks } = data;
+        if (reminders !== undefined && !isReminderList(reminders)) throw new Error('Invalid calendar reminders');
+        if (tasks !== undefined && (!Array.isArray(tasks) || tasks.some((task) =>
+          !task || typeof task.title !== 'string' || typeof task.id !== 'string' ||
+          (task.dueDate != null && typeof task.dueDate !== 'string') ||
+          ((task.startTime != null || task.endTime != null) && (!task.dueDate || !hasTimeRange(task)))
+        ))) throw new Error('Invalid scheduled tasks');
+
         if (data.credentials) useCredentialStore.setState({ credentials: data.credentials });
         if (data.folders) useCredentialStore.setState({ folders: data.folders });
         if (data.notes) useNoteStore.setState({ notes: data.notes });
         if (data.noteFolders) useNoteStore.setState({ folders: data.noteFolders });
-        if (data.tasks) useTaskStore.setState({ tasks: data.tasks });
-        if (data.taskFolders) useTaskStore.setState({ folders: data.taskFolders });
+        // Apply the whole task snapshot in one encrypted write. Older backups omit reminders.
+        if (tasks || data.taskFolders || reminders) {
+          await useTaskStore.setState({
+            ...(tasks && { tasks }),
+            ...(data.taskFolders && { folders: data.taskFolders }),
+            ...(reminders !== undefined && { reminders }),
+          });
+        }
         if (data.wallet) {
           useWalletStore.setState(normalizeWalletState(data.wallet));
         }
@@ -130,10 +147,16 @@ export function DataSection() {
     }
   };
 
-  const handleDeleteAll = () => {
+  const handleDeleteAll = async () => {
     if (confirm('Delete ALL data? This cannot be undone.')) {
-      setVaultKey(null);
-      purgeVaultData();
+      try {
+        await clearVaultPin();
+        setVaultKey(null);
+        await purgeVaultData();
+      } catch {
+        addToast('Could not finish clearing the vault. Restart the app before continuing.', 'error');
+        return;
+      }
       // Re-arm the persistence gates: with the vault key gone every store write
       // is blocked anyway, and the reload below will require a fresh hydration.
       resetVaultPersistence();
@@ -142,6 +165,7 @@ export function DataSection() {
       useNoteStore.getState().notes = [];
       useNoteStore.getState().folders = [];
       useTaskStore.getState().tasks = [];
+      useTaskStore.getState().reminders = [];
       useTaskStore.getState().folders = [];
       useWalletStore.getState().records = [];
       useWalletStore.getState().wallets = [];
