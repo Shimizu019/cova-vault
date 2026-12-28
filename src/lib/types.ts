@@ -33,7 +33,7 @@ export type Language =
   | 'ar';   // Arabic
 
 /** Status type for activities and items */
-export type ItemStatus = 'credentials' | 'notes' | 'tasks' | 'wallet' | 'savings';
+export type ItemStatus = 'credentials' | 'notes' | 'tasks' | 'wallet' | 'savings' | 'calendar';
 
 // ============================================================================
 // Core entities
@@ -75,12 +75,24 @@ export interface Note {
   updatedAt: string;
 }
 
+/** A date-only entry, independent of task status and folders. */
+export interface CalendarReminder {
+  id: string;
+  title: string;
+  date: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Task item */
 export interface Task {
   id: string;
   title: string;
   description?: string;
   dueDate?: string;
+  /** Optional local wall times (HH:mm). Tasks without a range are all-day. */
+  startTime?: string;
+  endTime?: string;
   priority: 'low' | 'medium' | 'high';
   status: 'todo' | 'in_progress' | 'done';
   folderId?: string;
