@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Wallet as WalletIcon, TrendingDown, Search, Landmark, Smartphone, Trash2 } from 'lucide-react';
 import { Button } from '@components/ui/Button';
+import { AddButton } from '@components/ui/AddButton';
 import { Input } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
 import { ConfirmDialog } from '@components/ui/ConfirmDialog';
@@ -131,9 +132,7 @@ export function MoneyTracker() {
           <h1 className="text-2xl font-bold text-cova-text"><span className="text-gradient">Wallet Tracker</span></h1>
           <p className="text-sm text-cova-textMuted mt-1">Track your spending across wallets. Wallet balances are not affected.</p>
         </div>
-        <Button variant="primary" onClick={() => { resetF(); setIsModalOpen(true); }} className="hidden sm:inline-flex justify-center">
-          <TrendingDown className="w-4 h-4" /> Record Expense
-        </Button>
+        <AddButton label="Record Expense" desktopIcon={TrendingDown} onClick={() => { resetF(); setIsModalOpen(true); }} />
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -150,13 +149,6 @@ export function MoneyTracker() {
           <p className="text-xl sm:text-2xl font-bold text-cova-text truncate tabular-nums mt-auto">{wallets.length}</p>
         </div>
       </div>
-
-      {/* Full-width primary action on phones, placed right after the summary
-          cards so recording an expense is one thumb-reach away. Desktop keeps
-          the header button above. */}
-      <Button variant="primary" onClick={() => { resetF(); setIsModalOpen(true); }} className="sm:hidden w-full justify-center min-h-12">
-        <TrendingDown className="w-4 h-4" /> Record Expense
-      </Button>
 
       <div className="card p-3 sm:p-4 border border-cova-border">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -307,7 +299,7 @@ export function MoneyTracker() {
                 onChange={(e) => setDAmt(e.target.value)}
                 placeholder="0.00"
                 className="text-lg font-semibold tabular-nums pl-8 py-3"
-                autoFocus
+                data-initial-focus
               />
             </div>
           </div>
