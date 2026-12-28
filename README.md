@@ -4,7 +4,7 @@
 ![Stack](https://img.shields.io/badge/stack-React%2019%20%7C%20Vite%208%20%7C%20TypeScript-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> Your secure personal vault — a self-hosted, browser-based companion for managing
+> A local vault for Android and the web. Manage
 > credentials, notes, tasks, finances, savings goals, and more in one place.
 
 ---
@@ -14,6 +14,8 @@
 - [Overview](#overview)
 - [Features](#features)
   - [Core Modules](#core-modules)
+  - [Mobile navigation](#mobile-navigation)
+  - [PIN unlock](#pin-unlock)
   - [Cross-cutting](#cross-cutting)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
@@ -41,9 +43,7 @@
 the tools most people need day-to-day — password storage, notes, tasks, finance tracking, savings goals,
 favorites, and a unified activity log — into a single, fast, and responsive interface.
 
-Data is persisted client-side (via `zustand/persist` to `localStorage`), so the app runs entirely in
-your browser with no backend required. Swap the persistence layer for any storage backend of your
-choice and you have a fully self-hosted vault.
+Cova stores vault data locally on each device. The browser and Android app do not sync automatically. Create an encrypted backup before clearing app or browser data.
 
 ## Features
 
@@ -59,13 +59,32 @@ choice and you have a fully self-hosted vault.
 | **Tasks** | To-dos with status tracking, calendar/schedule integration, and folders |
 | **Folders** | Organize credentials, notes, and tasks into persistent, navigable folders |
 | **Favorites** | Quick access to your starred credentials and items |
-| **Calendar & Schedule** | Date-based view of tasks and due items |
+| **Calendar & Schedule** | Select a date to add a task, schedule block, or reminder. Review upcoming entries by day or week. |
 | **Password Generator** | Strong random password generator |
 | **Activity Log** | Chronological feed of every action taken across all modules |
 
+### Mobile navigation
+
+The bottom bar opens **Vault** (credentials), **Wallet**, **Tasks**, **Schedule**, and **Profile**.
+When you open one of these pages, its icon changes to **Home**. Tap it to return to the dashboard.
+
+- On the dashboard, tap **+** to add a credential, note, task, schedule block, reminder, wallet, or savings goal.
+- On a page with a dedicated **+** button, tap it to open that page's form directly. For example, **+** in **Vault** opens a new credential.
+- Open the side menu for other pages, including **Calendar** and **Settings**.
+
+### PIN unlock
+
+1. Unlock with your master password and open **Settings > Security > Vault access > Add PIN**.
+2. Confirm your master password and enter your PIN twice. Use at least four digits. Six or more are recommended.
+3. Lock the vault and tap **Use PIN**. Enable **Show PIN first** in Security to open the keypad by default. Tap **Password** on the keypad to switch back.
+
+**Keep your master password.** After five incorrect PIN attempts, unlock with your master password and set up a new PIN. Changing your master password also removes the PIN. Encrypted backups exclude PIN enrollment.
+
+When testing in Mobile Preview, refresh the page in the same browser profile using the same address and port. Switching between localhost and a network IP opens a separate browser vault.
+
 ### Cross-cutting
 
-- **Persistent storage** — all data survives navigation, refresh, and browser close (via `localStorage`)
+- **Security settings** include optional PIN unlock, an inactivity timeout, and a clipboard clearing interval.
 - **Single source of truth** — every module reads from and writes to its own `zustand` store
 - **Centralized activity logging** — creates, updates, deletes, moves, toggles, and folder operations all log to a unified `useActivityStore` consumed by the Dashboard and Activity page
 - **Responsive layout** — collapsible sidebar on desktop; slide-in drawer on mobile
@@ -78,6 +97,7 @@ choice and you have a fully self-hosted vault.
 | Layer | Technology |
 | ----- | ---------- |
 | Framework | React 19 |
+| Android runtime | Capacitor 8 |
 | Language | TypeScript |
 | Build tool | Vite 8 |
 | Routing | React Router 7 |
@@ -174,9 +194,7 @@ Each domain has its own Zustand store under `src/lib/store/`:
 - `useSettingsStore` — user profile, app settings
 - `useUIStore` — UI-only state (sidebar collapsed, toasts, search query, password visibility)
 
-Stores are wrapped with `zustand/middleware/persist` and write to `localStorage` under names like
-`cova-credential-store`. Replace the persistence layer (or back it with `IndexedDB`, a remote API,
-etc.) to fit your deployment.
+In the browser, encrypted vault records use `localStorage`. IndexedDB holds the sealed PIN enrollment and a non-extractable key. On Android, vault records use Capacitor Preferences. Android Keystore protects the PIN enrollment stored in the app's no-backup directory.
 
 ### Activity Log
 
