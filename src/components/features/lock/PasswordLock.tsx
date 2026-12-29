@@ -11,6 +11,7 @@ const PASSWORD_ERROR_ID = 'cova-lock-password-error';
 interface PasswordLockProps {
   password: string;
   firstTime: boolean;
+  restored: boolean;
   isSubmitting: boolean;
   visibleError: string;
   handlePasswordChange: (value: string) => void;
@@ -20,7 +21,7 @@ interface PasswordLockProps {
 }
 
 export function PasswordLock({
-  password, firstTime, isSubmitting, visibleError,
+  password, firstTime, restored, isSubmitting, visibleError,
   handlePasswordChange, handleSubmit, handleForgotPassword, onUsePin,
 }: PasswordLockProps) {
   const [showPassword, setShowPassword] = useState(false);
@@ -46,6 +47,7 @@ export function PasswordLock({
             <p className="mt-2 text-[13px] sm:text-sm text-cova-textMuted max-w-sm mx-auto leading-relaxed">
               Coded for privacy. Your credentials remain encrypted, local, and fully under your control.
             </p>
+            {restored && <p role="status" className="mt-3 text-sm text-cova-success">Backup restored. Unlock to continue.</p>}
           </div>
 
           <div className="relative cova-vault-frame cova-corner-brackets rounded-lg p-6 sm:p-7">
@@ -131,7 +133,7 @@ export function PasswordLock({
                       First-time access password <span className="text-cova-text font-semibold">&ldquo;CHANGEME&rdquo;</span>
                     </p>
                     <p className="text-[11px] text-cova-textMuted mt-1 leading-relaxed">
-                      Set a new master password in Settings after first unlock.
+                      Choose your own master password on the next screen.
                     </p>
                   </div>
                 </div>
@@ -209,7 +211,7 @@ export function PasswordLock({
           <p className="mt-1 text-[9px] sm:text-[10px] cova-mono text-cova-textMuted/50">
             v{BUILD.version} · build {BUILD.buildNumber} · {BUILD.commitShort} · {BUILD.buildTime}
           </p>
-          <div className="mt-2">
+          {import.meta.env.DEV && <div className="mt-2">
             <button
               type="button"
               className="text-[10px] cova-mono uppercase tracking-[0.1em] text-cova-textMuted/70 hover:text-cova-text transition-colors"
@@ -218,7 +220,7 @@ export function PasswordLock({
             >
               Diagnostics
             </button>
-          </div>
+          </div>}
         </div>
       </footer>
     </div>
