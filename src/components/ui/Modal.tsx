@@ -9,6 +9,7 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  overlayClassName?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
@@ -25,6 +26,7 @@ export function Modal({
   title,
   children,
   footer,
+  overlayClassName,
   size = 'md',
 }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -80,7 +82,7 @@ export function Modal({
 
   const content = (
     <div
-      className="modal-overlay"
+      className={cn('modal-overlay', overlayClassName)}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       role="dialog"
       aria-modal="true"
