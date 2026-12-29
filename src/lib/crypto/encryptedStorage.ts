@@ -3,15 +3,20 @@ import type { StateCreator } from "zustand";
 import { vaultStorage, isVaultUnlocked } from "./vaultStorage";
 import { getStorage } from "../storage/storage";
 
-const DEBUG = true;
+const DEBUG = false;
 function log(...args: unknown[]) { if (DEBUG) console.log('[encryptedPersist]', ...args); }
 function logError(...args: unknown[]) { if (DEBUG) console.error('[encryptedPersist]', ...args); }
 
-let pendingWrites = new Set<Promise<unknown>>();
+const pendingWrites = new Map<Promise<unknown>, string>();
+
+/** The write started synchronously by a persisted store action, before it settles. */
+export function pendingStoreWrite(store: string) {
+  return Array.from(pendingWrites).reverse().find(([, name]) => name === store)?.[0];
+}
 
 export async function flushEncryptedPersistence(): Promise<void> {
   while (pendingWrites.size > 0) {
-    await Promise.allSettled([...pendingWrites]);
+    await Promise.allSettled(pendingWrites.keys());
   }
 }
 
@@ -117,6 +122,7 @@ export function encryptedPersist<T>(
     stateCreator,
     {
       name: options.name,
+      skipHydration: true,
       storage: createJSONStorage(() => ({
         getItem: (name: string) => {
           log('getItem', name);
@@ -135,7 +141,7 @@ export function encryptedPersist<T>(
           }
           log('setItem', name, `${value.length} chars`);
           const write = vaultStorage.setItem(name, value);
-          pendingWrites.add(write);
+          pendingWrites.set(write, name);
           const cleanup = () => pendingWrites.delete(write);
           // Avoid creating an unhandled rejected promise with finally().
           // The original write still rejects for callers awaiting persistence.
