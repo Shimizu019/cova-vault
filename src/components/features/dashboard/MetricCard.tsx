@@ -27,16 +27,16 @@ export function MetricCard({ label, value, icon: Icon, color, to }: MetricCardPr
     <Card
       {...(to ? { to } : {})}
       className={cn(
-        'card p-3 sm:p-5 flex items-center gap-2.5 sm:gap-4 cursor-pointer',
+        'card p-2 min-[360px]:p-3 lg:p-5 flex items-center gap-2 lg:gap-4 cursor-pointer',
         to && 'hover:bg-cova-surfaceHover active:bg-cova-surfaceActive transition-colors'
       )}
     >
-      <div className={cn('w-9 h-9 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0', colors.bg)}>
+      <div className={cn('w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 lg:w-12 lg:h-12 rounded-xl flex items-center justify-center flex-shrink-0', colors.bg)}>
         <Icon className={cn('w-5 h-5', colors.icon)} aria-hidden="true" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[11px] sm:text-xs text-cova-textMuted font-medium uppercase tracking-wider truncate">{label}</p>
-        <p className="text-lg sm:text-xl font-bold text-cova-text mt-1 truncate">{value}</p>
+        <p className="text-xs text-cova-textSecondary font-medium min-[414px]:uppercase [overflow-wrap:anywhere]">{label}</p>
+        <p className="text-lg sm:text-xl font-bold text-cova-text mt-1 [overflow-wrap:anywhere]">{value}</p>
       </div>
     </Card>
   );
