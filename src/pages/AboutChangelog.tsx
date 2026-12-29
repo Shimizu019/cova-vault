@@ -79,7 +79,7 @@ export function AboutChangelog() {
     let cancelled = false;
     void (async () => {
       try {
-        const release = await fetchLatestRelease();
+        const release = await fetchLatestRelease(build.version);
         if (!cancelled) setState({ status: 'ready', release });
       } catch {
         if (!cancelled) setState({ status: 'error', release: null });
@@ -88,7 +88,7 @@ export function AboutChangelog() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [build.version]);
 
   return (
     <AboutSubLayout>
