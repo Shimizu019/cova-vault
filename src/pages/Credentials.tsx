@@ -39,8 +39,12 @@ export function Credentials() {
   }, [credentials, search, selectedTag]);
 
   const handleCopy = async (text: string, label: string) => {
-    await secureCopy(text);
-    addToast(`${label} copied to clipboard`, 'success');
+    try {
+      await secureCopy(text);
+      addToast(`${label} copied to clipboard`, 'success');
+    } catch {
+      addToast('Could not copy. Check clipboard access.', 'error');
+    }
   };
 
   const handleOpenWebsite = (website: string) => {
