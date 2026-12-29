@@ -43,7 +43,7 @@ export function BackupBanner() {
 
   return (
     <div
-      className="rounded-2xl p-5 flex items-center gap-4 border border-cova-primary/30"
+      className="rounded-2xl p-4 sm:p-5 grid grid-cols-[auto_minmax(0,1fr)] sm:flex items-center gap-3 sm:gap-4 border border-cova-primary/30"
       style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)' }}
       role="banner"
       aria-label="Backup status"
@@ -55,17 +55,17 @@ export function BackupBanner() {
         <h3 className="text-base font-semibold text-white">
           {settings.lastBackupAt ? 'Backup Available' : 'No Backup yet'}
         </h3>
-        <p className="text-sm text-white/80 mt-0.5">
+        <p className="text-sm text-white/90 mt-0.5 [overflow-wrap:anywhere]">
           {settings.lastBackupAt
             ? `Last exported ${formatDate(settings.lastBackupAt)}${latestPlace ? ` · ${latestPlace}` : ''}${settings.lastBackupFilename ? ` · ${settings.lastBackupFilename}` : ''}`
-            : 'Your vault data is stored on this device. Create an encrypted backup to keep a portable copy.'}
+            : 'Save an encrypted copy of your vault in a location you choose.'}
         </p>
       </div>
       <button
         type="button"
         onClick={() => void handleBackup()}
         disabled={isBackingUp}
-        className="px-4 py-2 rounded-lg bg-white text-cova-primary font-semibold text-sm hover:bg-white/90 transition-colors flex-shrink-0 disabled:opacity-60"
+        className="col-span-2 min-h-12 sm:min-h-10 px-4 py-2 rounded-lg bg-white text-cova-primary font-semibold text-sm hover:bg-white/90 transition-colors flex-shrink-0 disabled:opacity-60"
       >
         <Download className="w-4 h-4 inline mr-1" aria-hidden="true" />
         {isBackingUp ? 'Creating…' : 'Backup Now'}
