@@ -7,15 +7,15 @@ import './mobileNavigation.css';
 import { BottomNavigation } from './BottomNavigation';
 import { PrimarySidebar } from './PrimarySidebar';
 import { SecondarySidebar } from './SecondarySidebar';
-import { Menu, Search, ChevronDown, X, User, Settings as SettingsIcon, LogOut, Lock } from 'lucide-react';
+import { Menu, Search, ChevronDown, X, User, Settings as SettingsIcon, LogOut, Lock, CircleCheck, CircleAlert, Info } from 'lucide-react';
 import { cn } from '@lib/utils';
 import { Avatar } from '@components/ui/Badge';
 import { useSettingsStore } from '@store';
 import { useAutoLock } from '@hooks/useAutoLock';
-import { logVaultDataMetadata, setVaultKey } from '@lib/crypto/vaultStorage';
-import { flushStorage } from '@lib/storage/storage';
+import { setVaultKey } from '@lib/crypto/vaultStorage';
 import { resetVaultPersistence } from '@lib/storage/vaultPersistence';
-import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
+
+const notificationIcons = { success: CircleCheck, error: CircleAlert, info: Info };
 
 export function AppShell() {
   const location = useLocation();
@@ -28,6 +28,13 @@ export function AppShell() {
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
   useAutoLock();
+
+  function lockVault() {
+    setVaultKey(null);
+    resetVaultPersistence();
+    // Lock waits for any outstanding writes before accepting another unlock.
+    navigate('/lock', { replace: true });
+  }
 
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches);
 
@@ -63,6 +70,8 @@ export function AppShell() {
   // Auto-collapse sidebar when on settings route (per spec)
   const shouldCollapse = sidebarCollapsed || location.pathname.startsWith('/settings');
   const showSecondarySidebar = location.pathname.startsWith('/settings');
+  const isWallet = location.pathname === '/wallet';
+  const isTransactions = location.pathname === '/wallet/transactions';
 
   useEffect(() => {
     if (isMobile) contentRef.current?.scrollTo(0, 0);
@@ -74,7 +83,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="mobile-shell flex h-dvh w-full bg-cova-bg text-cova-text overflow-hidden">
+    <div className={cn('mobile-shell flex h-dvh w-full bg-cova-bg text-cova-text overflow-hidden', isWallet && 'wallet-shell')}>
       {/* Desktop primary sidebar (hidden on mobile) */}
       <div className="hidden md:block">
         <PrimarySidebar collapsed={shouldCollapse} />
@@ -120,7 +129,7 @@ export function AppShell() {
 
       <main inert={isMobile && mobileNavOpen} className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Topbar */}
-        <header className="flex-shrink-0 bg-cova-bg border-b border-cova-border px-3 sm:px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-2 sm:gap-3">
+        <header className={cn('flex-shrink-0 bg-cova-bg border-b border-cova-border px-3 sm:px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] items-center gap-2 sm:gap-3', isTransactions ? 'hidden md:flex' : 'flex')}>
           <button
             type="button"
             onClick={() => {
@@ -140,8 +149,18 @@ export function AppShell() {
             <Menu className="w-5 h-5" />
           </button>
 
-          {!showSecondarySidebar && (
-            <div className="relative flex-1 max-w-md">
+          {isWallet && (
+            <button
+              type="button"
+              className="input flex flex-1 min-w-[8rem] max-w-md items-center gap-2 text-cova-textMuted"
+              aria-label="Search transactions"
+              onClick={() => navigate('/wallet/transactions', { state: { fromWallet: true, search: true } })}
+            >
+              <Search size={16} /> Search...
+            </button>
+          )}
+          {!showSecondarySidebar && !isWallet && !isTransactions && (
+            <div className="relative flex-1 min-w-[8rem] max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cova-textMuted pointer-events-none" />
               <input
                 type="search"
@@ -220,20 +239,7 @@ export function AppShell() {
                   type="button"
                   role="menuitem"
                   className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text transition-colors duration-fast w-full text-left"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    void (async () => {
-                      await logVaultDataMetadata('before-lock');
-                      await flushEncryptedPersistence();
-                      await flushStorage();
-                      setVaultKey(null);
-                      // Re-arm persistence gates: the next unlock must hydrate
-                      // before any store is allowed to write again.
-                      resetVaultPersistence();
-                      await logVaultDataMetadata('after-lock');
-                      navigate('/lock');
-                    })();
-                  }}
+                  onClick={lockVault}
                 >
                   <Lock className="w-4 h-4" />
                   <span>Lock Vault</span>
@@ -242,20 +248,7 @@ export function AppShell() {
                   type="button"
                   role="menuitem"
                   className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-cova-danger hover:bg-cova-dangerLight transition-colors duration-fast w-full text-left"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    void (async () => {
-                      await logVaultDataMetadata('before-logout');
-                      await flushEncryptedPersistence();
-                      await flushStorage();
-                      setVaultKey(null);
-                      // Logout must NOT clear application data. It only re-arms
-                      // the persistence gates so the next unlock re-hydrates.
-                      resetVaultPersistence();
-                      await logVaultDataMetadata('after-logout');
-                      navigate('/lock');
-                    })();
-                  }}
+                  onClick={lockVault}
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Logout</span>
@@ -277,29 +270,33 @@ export function AppShell() {
       </main>
 
       {/* Toasts */}
-      <div className="mobile-toasts fixed right-5 left-5 sm:left-auto md:bottom-5 z-50 flex flex-col gap-2 pointer-events-none">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role="status"
-            className={cn(
-              'pointer-events-auto px-4 py-3 rounded-xl shadow-lg border animate-slide-in flex items-center gap-3 sm:min-w-[280px]',
-              toast.type === 'success' && 'bg-cova-successLight border-cova-success text-cova-success',
-              toast.type === 'error' && 'bg-cova-dangerLight border-cova-danger text-cova-danger',
-              toast.type === 'info' && 'bg-cova-primaryLight border-cova-primary text-cova-primary'
-            )}
-          >
-            <span className="text-sm font-medium flex-1">{toast.message}</span>
-            <button
-              type="button"
-              onClick={() => removeToast(toast.id)}
-              className="text-current opacity-60 hover:opacity-100"
-              aria-label="Dismiss notification"
+      <div className="mobile-toasts fixed z-[60] mx-auto flex flex-col gap-2 pointer-events-none md:max-w-sm">
+        {toasts.map((toast) => {
+          const Icon = notificationIcons[toast.type];
+          return (
+            <div
+              key={toast.id}
+              role="status"
+              className={cn(
+                'pointer-events-auto flex items-center rounded-xl border shadow-lg motion-safe:animate-fade-in',
+                toast.type === 'success' && 'bg-cova-successLight border-cova-success',
+                toast.type === 'error' && 'bg-cova-dangerLight border-cova-danger',
+                toast.type === 'info' && 'bg-cova-primaryLight border-cova-primary'
+              )}
             >
-              ×
-            </button>
-          </div>
-        ))}
+              <Icon size={20} className="mx-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 py-2 text-center text-sm font-medium [overflow-wrap:anywhere]">{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => removeToast(toast.id)}
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-current opacity-80 hover:opacity-100"
+                aria-label="Dismiss notification"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
