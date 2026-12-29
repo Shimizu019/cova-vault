@@ -1,9 +1,10 @@
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useTaskStore, useWalletStore, useSavingsStore, useSettingsStore } from '@store';
+import { unlockMethod } from '../crypto/vaultStorage';
 import { formatPHP } from '@lib/utils';
 
 /**
- * Plain, non-sensitive summary the Android home-screen widget displays:
+ * Opt-in summary the Android home-screen widget displays:
  * wallet total, open task count, next task, and savings progress.
  *
  * Privacy note: the widget never sees credentials, notes, or passwords. It
@@ -57,23 +58,18 @@ export function getWidgetSnapshot(): CovaWidgetSnapshot {
   };
 }
 
-/** Push the current snapshot to the Android widget (no-op if disabled/unavailable). Errors are swallowed — the widget is best-effort. */
+/** Surface failures to explicit widget actions in Settings. */
 export async function publishWidgetSnapshot(): Promise<void> {
-  try {
-    if (!useSettingsStore.getState().settings.widgetEnabled) return;
-    await CovaWidget.updateSnapshot(getWidgetSnapshot());
-  } catch {
-    // No native widget (web) or no widget placed — nothing to do.
-  }
+  if (Capacitor.getPlatform() !== 'android' || !unlockMethod() ||
+      !useSettingsStore.getState().settings.widgetEnabled) return;
+  await CovaWidget.updateSnapshot(getWidgetSnapshot());
 }
 
-/** Clear the widget's numbers (called when the user turns the widget off). */
+/** The widget has its own native preferences outside the encrypted stores. */
 export async function clearWidgetSnapshot(): Promise<void> {
-  try {
-    await CovaWidget.clearSnapshot();
-  } catch {
-    // ignore
-  }
+  if (Capacitor.getPlatform() !== 'android') return;
+  await CovaWidget.clearSnapshot();
+  lastKey = '';
 }
 
 let started = false;
@@ -86,20 +82,23 @@ let lastKey = '';
  * gated on `widgetEnabled`, so turning the widget off stops updates.
  */
 export function startWidgetSync(): void {
-  if (started) return;
-  started = true;
-
-  const sync = () => {
-    if (!useSettingsStore.getState().settings.widgetEnabled) return;
-    const snap = getWidgetSnapshot();
-    const key = [snap.balanceLabel, snap.openTasks, snap.nextTaskTitle, snap.savingsLabel].join('|');
-    if (key === lastKey) return;
-    lastKey = key;
-    void publishWidgetSnapshot();
-  };
-
-  useWalletStore.subscribe(sync);
-  useTaskStore.subscribe(sync);
-  useSavingsStore.subscribe(sync);
+  if (!started) {
+    useWalletStore.subscribe(sync);
+    useTaskStore.subscribe(sync);
+    useSavingsStore.subscribe(sync);
+    started = true;
+  }
   sync();
+}
+
+function sync() {
+  if (!unlockMethod() || !useSettingsStore.getState().settings.widgetEnabled) return;
+  const snap = getWidgetSnapshot();
+  const key = [snap.balanceLabel, snap.openTasks, snap.nextTaskTitle, snap.savingsLabel].join('|');
+  if (key === lastKey) return;
+  lastKey = key;
+  void publishWidgetSnapshot().catch(() => {
+    // Retry on the next change, even if the summary is identical.
+    if (lastKey === key) lastKey = '';
+  });
 }
