@@ -1,17 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Clock, ChevronDown, ChevronRight, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Shield, Clock, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@components/ui/Card';
 import { Modal } from '@components/ui/Modal';
-import { Toggle } from '@components/ui/Toggle';
 import { Input, Label } from '@components/ui/Input';
 import { useSettingsStore, useUIStore } from '@store';
 import { formatDate } from '@lib/utils';
-import { clearVaultPin } from '@lib/auth/vaultPin';
-import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
-import { isFirstTime, setMasterPassword } from '@lib/auth/authStorage';
+import { changeMasterPassword } from '@lib/auth/passwordChange';
+import { isFirstTime, validateNewPassword } from '@lib/auth/authStorage';
 import { PinSettings } from './PinSettings';
-import { getVaultKey, unlockMethod, reencryptVault, setVaultKey } from '@lib/crypto/vaultStorage';
+import { unlockMethod } from '@lib/crypto/vaultStorage';
 
 const AUTO_LOCK_OPTIONS = [
   { label: '1 minute', value: 60 * 1000 },
@@ -101,23 +99,13 @@ export function SecuritySection() {
     e.preventDefault();
     if (pinBusy || isSavingPassword) return;
     setPasswordErr(null);
-    if (newPassword !== newPassword.trim()) return setPasswordErr('Remove spaces at the start or end.');
-    if (!newPassword) return setPasswordErr('New password is required');
-    if (newPassword.length < 8) return setPasswordErr('Password must be at least 8 characters');
+    const invalid = validateNewPassword(newPassword);
+    if (invalid) return setPasswordErr(invalid);
     if (newPassword !== confirmPassword) return setPasswordErr('Passwords do not match');
 
     setIsSavingPassword(true);
     try {
-      const oldKey = getVaultKey();
-      if (!oldKey) {
-        addToast('Vault is locked. Please unlock first.', 'error');
-        return;
-      }
-      await flushEncryptedPersistence();
-      await clearVaultPin();
-      const newKey = await reencryptVault(oldKey, newPassword);
-      setVaultKey(newKey);
-      await setMasterPassword(newPassword);
+      await changeMasterPassword(newPassword);
       addToast('Master password updated. Please unlock with your new password.', 'success');
       setNewPassword('');
       setConfirmPassword('');
@@ -202,7 +190,7 @@ export function SecuritySection() {
         )}
       </SecurityCard>
 
-      <SecurityCard icon={Clock} title="Auto-lock & clipboard">
+      {!firstTime && <SecurityCard icon={Clock} title="Auto-lock & clipboard">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-4 py-5">
           <DurationSelect id="auto-lock-timeout" label="Lock after inactivity"
             value={settings.autoLock ? settings.autoLockTimeout || AUTO_LOCK_OPTIONS[0].value : 0}
@@ -214,27 +202,8 @@ export function SecuritySection() {
             value={settings.clipboardClearDelay} options={CLIPBOARD_OPTIONS}
             onChange={(clipboardClearDelay) => updateSettings({ clipboardClearDelay })} />
         </div>
-      </SecurityCard>
-
-      <Card>
-        <details className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-            <SlidersHorizontal size={16} className="text-cova-textMuted" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              Saved preferences
-              <span className="mt-1 block text-xs font-normal text-cova-textSecondary">Password visibility and 2FA</span>
-            </span>
-            <ChevronDown size={18} className="shrink-0 text-cova-textSecondary group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <CardContent className="space-y-4 border-t border-cova-border">
-            <p className="text-sm text-cova-textSecondary">Cova saves these preferences but doesn’t apply them yet.</p>
-            <Toggle checked={settings.showPasswords} onChange={(showPasswords) => updateSettings({ showPasswords })}
-              label="Show passwords" description="Passwords stay hidden until you reveal them." />
-            <Toggle checked={settings.twoFactorEnabled} onChange={(twoFactorEnabled) => updateSettings({ twoFactorEnabled })}
-              label="Two-factor authentication" description="Unlock still requires only one method." />
-          </CardContent>
-        </details>
-      </Card>
+        <p className="pb-5 text-xs text-cova-textSecondary">Clipboard clearing needs the app to stay open and have clipboard access.</p>
+      </SecurityCard>}
     </div>
   );
 }
