@@ -1,6 +1,6 @@
-import { Preferences } from '@capacitor/preferences';
-import { Capacitor } from '@capacitor/core';
 import { initStorage, flushStorage } from '@lib/storage/storage';
+import { recoverVaultTransaction } from '../storage/vaultTransaction';
+import { useUIStore } from '../store/uiStore';
 import { isOnboardingComplete } from './onboardingState';
 
 /**
@@ -10,12 +10,8 @@ import { isOnboardingComplete } from './onboardingState';
  *  1. Hydrate the native preferences cache (`initStorage`) — required by
  *     every store's synchronous cache reads, the auth hash, and the
  *     onboarding flag. Idempotent; safe to re-run on Retry.
- *  2. Explicit native read-back probe: `initStorage` logs-and-continues on
- *     failure (preserving app boot for the web build), so on native we
- *     verify the preferences bridge actually answers. A failed probe
- *     rejects `initializeApp()` → the UI shows the error state + Retry
- *     instead of navigating into a broken state (spec §3).
- *  3. Resolve the onboarding gate from plain prefs (readable pre-unlock).
+ *     Read failures stop startup so partial data cannot appear as a fresh vault.
+ *  2. Resolve the onboarding gate from plain prefs (readable pre-unlock).
  *
  * Vault stores are NOT hydrated here — that requires the vault key and
  * stays in `Lock.tsx` (`rehydrateStores` after `setVaultKey`).
@@ -30,12 +26,9 @@ let inFlight: Promise<StartupResult> | null = null;
 
 async function runInitialization(): Promise<StartupResult> {
   await initStorage();
+  await recoverVaultTransaction();
+  await useUIStore.persist.rehydrate();
   await flushStorage();
-
-  if (Capacitor.isNativePlatform()) {
-    // Read-back probe: throws → initializeApp rejects → error + Retry UI.
-    await Preferences.keys();
-  }
 
   return { needsOnboarding: !isOnboardingComplete() };
 }
