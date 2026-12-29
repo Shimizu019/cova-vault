@@ -117,6 +117,58 @@ if (mode === 'seed') {
   assert.equal(wallet().getWalletBalance(gcash.id), legacyBalance - 10, 'legacy untagged expense still affects balance');
   assert.equal(trackerCount(wallet()), 1, 'legacy untagged expense does not appear in tracker');
 
+  // Card metadata, exact centavos and both sides of a transfer must persist.
+  const { saveWalletChange } = await import('@lib/store/walletStore');
+  const { describeTransaction, readPesos, recentFirst, transactionIcon } = await import('../src/components/features/wallet/walletView.ts');
+  assert.equal(readPesos('1,500.00'), 1500);
+  assert.equal(readPesos('.05'), 0.05);
+  for (const amount of ['1.234', '1,23', '-10', '1e6', '1000000000000000']) {
+    assert.throws(() => readPesos(amount));
+  }
+  const travel = await saveWalletChange(s => s.addWallet('Travel', 'bank', readPesos('₱1,000,000.97'), 'espresso'));
+  const reserve = await saveWalletChange(s => s.addWallet('Reserve', 'cash', 0));
+  await saveWalletChange(s => s.updateWallet(reserve.id, { name: 'Cash', cardColor: 'indigo' }));
+  assert.throws(() => wallet().transferMoney(travel.id, travel.id, 1), /different wallets/);
+  assert.throws(() => wallet().transferMoney(reserve.id, travel.id, 1), /Insufficient/);
+  await saveWalletChange(s => s.transferMoney(travel.id, reserve.id, 27.91));
+  assert.equal(wallet().getWalletBalance(travel.id), 999973.06);
+  assert.equal(wallet().getWalletBalance(reserve.id), 27.91);
+  assert.equal(wallet().getTotalBalance(), 1000235.97);
+  assert.equal(wallet().getWalletTransactions(reserve.id).length, 1);
+  const transfer = wallet().getWalletTransactions(reserve.id)[0];
+  const byId = new Map(wallet().wallets.map(w => [w.id, w]));
+  assert.equal(describeTransaction(transfer, byId, reserve.id).amount, '+₱27.91');
+  assert.equal(describeTransaction(transfer, byId, travel.id).amount, '−₱27.91');
+  assert.equal(describeTransaction(transfer, byId).amount, '₱27.91');
+
+  // Only recent transactions use category icons. History always shows money direction.
+  const { ArrowDown, ArrowRightLeft, ArrowUp, BriefcaseBusiness, Car, Coffee, ShoppingBasket } = await import('lucide-react');
+  const recentIcon = (type, description, category = 'Other') => transactionIcon({ type, description, category }, true);
+  assert.equal(recentIcon('expense', 'SM Supermarket'), ShoppingBasket);
+  assert.equal(recentIcon('income', 'Salary'), BriefcaseBusiness);
+  assert.equal(transactionIcon(transfer, true), ArrowRightLeft);
+  assert.equal(recentIcon('expense', 'Coffee Project'), Coffee);
+  assert.equal(recentIcon('expense', 'Grab ride'), Car);
+  assert.equal(recentIcon('expense', 'Jeepney fare'), Car);
+  assert.equal(recentIcon('expense', 'To work', 'Transportation'), Car);
+  assert.equal(recentIcon('expense', 'Card payment'), 'orbit');
+  assert.equal(recentIcon('expense', 'GrabFood'), 'orbit');
+  assert.equal(recentIcon('income', 'Coffee refund'), 'orbit');
+  assert.equal(recentIcon('income', 'Starting Balance', 'Salary'), 'orbit');
+  assert.equal(transactionIcon({ type: 'income', description: 'Starting Balance' }, false), ArrowUp);
+  assert.equal(transactionIcon({ type: 'expense', description: 'Grab ride' }, false), ArrowDown);
+
+  const earlier = { ...transfer, time: '09:45:10', createdAt: '2026-01-01T09:45:10Z' };
+  const later = { ...transfer, time: '09:45', createdAt: '2026-01-01T09:45:30Z' };
+  assert.equal([earlier, later].sort(recentFirst)[0], later, 'consistent order with mixed time precision');
+  const temporary = await saveWalletChange(s => s.addWallet('Temporary', 'cash', 20));
+  await saveWalletChange(s => s.transferMoney(temporary.id, reserve.id, 7.51));
+  await saveWalletChange(s => s.transferMoney(reserve.id, temporary.id, 2.12));
+  await saveWalletChange(s => s.deleteWallet(temporary.id));
+  assert.equal(wallet().getWalletBalance(reserve.id), 33.30, 'deletion keeps the surviving side of both transfers');
+  assert.equal(wallet().getTotalBalance(), 1000241.36);
+  assert.equal(trackerTotal(wallet()), 75);
+
   await flushEncryptedPersistence();
   await storage.flushStorage();
   const finalState = JSON.parse(JSON.stringify({
@@ -141,6 +193,16 @@ if (mode === 'seed') {
   const gcash = live.wallets.find(w => w.name === 'GCash');
   assert.equal(live.balances[gcash.id], 235, 'round-trip: GCash balance restored (300 start - 55 wallet expense - 10 legacy)');
   assert.equal(live.trackerTotal, 75, 'round-trip: tracker total restored');
+  assert.equal(live.wallets.find(w => w.name === 'Travel').cardColor, 'espresso');
+  assert.equal(live.wallets.find(w => w.name === 'Cash').cardColor, 'indigo');
+  assert.equal(live.total, 1000241.36, 'transfers involving a deleted wallet survive reload');
+  const { saveWalletChange } = await import('@lib/store/walletStore');
+  await saveWalletChange(s => s.deleteWallet(live.wallets.find(w => w.name === 'Travel').id));
+  await saveWalletChange(s => s.deleteWallet(gcash.id));
+  const restored = stores.normalizeWalletState(wallet());
+  assert.equal(restored.startingBalance, 0, 'no legacy opening amount leaks to the next wallet');
+  assert.equal(restored.records.some(r => r.id.startsWith('starting-balance:')), false);
+  assert.equal(wallet().getTotalBalance(), 33.30);
   console.log('PASS: separation state survives encrypted persistence round-trip');
 }
 `;
