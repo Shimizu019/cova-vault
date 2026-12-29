@@ -17,8 +17,14 @@ interface UIState {
   togglePasswordVisibility: (id: string) => void;
 }
 
+// The UI store is plain JSON. Only this layout preference belongs on disk.
+function sidebarPreference(value: unknown) {
+  return { sidebarCollapsed: !!value && typeof value === 'object' &&
+    'sidebarCollapsed' in value && value.sidebarCollapsed === true };
+}
+
 export const useUIStore = create<UIState>()(
-  persist(
+  persist<UIState, [], [], Pick<UIState, 'sidebarCollapsed'>>(
     (set) => ({
       sidebarCollapsed: false,
       searchQuery: '',
@@ -48,6 +54,11 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'cova-ui-store',
+      skipHydration: true,
+      version: 1,
+      partialize: sidebarPreference,
+      migrate: sidebarPreference,
+      merge: (saved, current) => ({ ...current, ...sidebarPreference(saved) }),
       storage: createJSONStorage(() => getStorage()),
     }
   )
