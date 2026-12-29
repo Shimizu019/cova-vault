@@ -1,18 +1,20 @@
-import { Database, Download, Upload, Trash2, FolderOpen, FolderCheck, Copy, Check, History, Eraser } from 'lucide-react';
+import { Database, Download, Trash2, FolderOpen, FolderCheck, Copy, Check, History, Eraser } from 'lucide-react';
 import { Button } from '@components/ui/Button';
-import { useCredentialStore, useSettingsStore, useNoteStore, useUIStore, useActivityStore, useTaskStore, useWalletStore, normalizeWalletState, useSavingsStore } from '@store';
+import { useCredentialStore, useSettingsStore, useNoteStore, useUIStore, useActivityStore } from '@store';
 import { setVaultKey } from '@lib/crypto/vaultStorage';
 import { resetVaultPersistence } from '@lib/storage/vaultPersistence';
-import { exportEncryptedBackup, importEncryptedBackup } from '@lib/crypto/backup';
+import { exportEncryptedBackup } from '@lib/crypto/backup';
 import { clearVaultPin } from '@lib/auth/vaultPin';
+import { clearWidgetSnapshot } from '@lib/export/widgetSnapshot';
+import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
 import { purgeVaultData } from '@lib/crypto/vaultStorage';
 import { Capacitor } from '@capacitor/core';
 import { getBackupData } from '@lib/crypto/backupData';
 import { recordBackup, isBackupCancelled, backupEntryPlace } from '@lib/crypto/backupLocation';
 import { useMemo, useState } from 'react';
 import { formatDateTime, formatRelativeTime } from '@lib/utils';
-import { isReminderList, hasTimeRange } from '@lib/calendar';
-import type { BackupHistoryEntry, Task } from '@lib/types';
+import { BackupImport } from './BackupImport';
+import type { BackupHistoryEntry } from '@lib/types';
 
 export function DataSection() {
   const { credentials } = useCredentialStore();
@@ -80,65 +82,6 @@ export function DataSection() {
     }
   };
 
-  const handleImport = async () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      try {
-        const data = await importEncryptedBackup(file) as {
-          credentials?: any[];
-          folders?: any[];
-          notes?: any[];
-          noteFolders?: any[];
-          tasks?: Task[];
-          reminders?: unknown;
-          taskFolders?: any[];
-          wallet?: { wallets?: any[]; records?: any[]; startingBalance?: number; budgets?: any[] };
-          savings?: any[];
-          activities?: any[];
-          settings?: any;
-          user?: any;
-        };
-
-        const { reminders, tasks } = data;
-        if (reminders !== undefined && !isReminderList(reminders)) throw new Error('Invalid calendar reminders');
-        if (tasks !== undefined && (!Array.isArray(tasks) || tasks.some((task) =>
-          !task || typeof task.title !== 'string' || typeof task.id !== 'string' ||
-          (task.dueDate != null && typeof task.dueDate !== 'string') ||
-          ((task.startTime != null || task.endTime != null) && (!task.dueDate || !hasTimeRange(task)))
-        ))) throw new Error('Invalid scheduled tasks');
-
-        if (data.credentials) useCredentialStore.setState({ credentials: data.credentials });
-        if (data.folders) useCredentialStore.setState({ folders: data.folders });
-        if (data.notes) useNoteStore.setState({ notes: data.notes });
-        if (data.noteFolders) useNoteStore.setState({ folders: data.noteFolders });
-        // Apply the whole task snapshot in one encrypted write. Older backups omit reminders.
-        if (tasks || data.taskFolders || reminders) {
-          await useTaskStore.setState({
-            ...(tasks && { tasks }),
-            ...(data.taskFolders && { folders: data.taskFolders }),
-            ...(reminders !== undefined && { reminders }),
-          });
-        }
-        if (data.wallet) {
-          useWalletStore.setState(normalizeWalletState(data.wallet));
-        }
-        if (data.savings) useSavingsStore.setState({ goals: data.savings });
-        if (data.activities) useActivityStore.setState({ activities: data.activities });
-        if (data.settings) useSettingsStore.setState({ settings: data.settings });
-        if (data.user) useSettingsStore.setState({ user: data.user });
-        
-        addToast('Encrypted backup imported successfully', 'success');
-      } catch {
-        addToast('Failed to import backup. Make sure it was exported from this vault and the vault is unlocked.', 'error');
-      }
-    };
-    input.click();
-  };
-
   const handleClearActivities = () => {
     if (confirm('Clear all activity logs? This cannot be undone.')) {
       const { clearActivities } = useActivityStore.getState();
@@ -150,6 +93,8 @@ export function DataSection() {
   const handleDeleteAll = async () => {
     if (confirm('Delete ALL data? This cannot be undone.')) {
       try {
+        await flushEncryptedPersistence();
+        await clearWidgetSnapshot();
         await clearVaultPin();
         setVaultKey(null);
         await purgeVaultData();
@@ -160,27 +105,6 @@ export function DataSection() {
       // Re-arm the persistence gates: with the vault key gone every store write
       // is blocked anyway, and the reload below will require a fresh hydration.
       resetVaultPersistence();
-      useCredentialStore.getState().credentials = [];
-      useCredentialStore.getState().folders = [];
-      useNoteStore.getState().notes = [];
-      useNoteStore.getState().folders = [];
-      useTaskStore.getState().tasks = [];
-      useTaskStore.getState().reminders = [];
-      useTaskStore.getState().folders = [];
-      useWalletStore.getState().records = [];
-      useWalletStore.getState().wallets = [];
-      useWalletStore.getState().budgets = [];
-      useWalletStore.getState().startingBalance = 0;
-      useSavingsStore.getState().goals = [];
-      useActivityStore.getState().activities = [];
-      useSettingsStore.getState().user = {
-        id: 'user-1',
-        name: 'Cova User',
-        displayName: 'Cova User',
-        email: 'user@cova.app',
-        avatarInitial: 'CU',
-        createdAt: new Date().toISOString(),
-      };
       window.location.reload();
     }
   };
@@ -193,22 +117,22 @@ export function DataSection() {
           <h2 className="text-sm font-semibold text-cova-text">Data</h2>
         </div>
         <div className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex-1 min-w-[10rem]">
               <p className="text-sm font-medium text-cova-text">Create Encrypted Backup</p>
               <p className="text-xs text-cova-textMuted mt-0.5">Save a protected copy of your vault and choose where it goes</p>
             </div>
             <Button variant="secondary" onClick={handleExport}><Download className="w-4 h-4" /> Create Backup</Button>
           </div>
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex-1 min-w-[10rem]">
               <p className="text-sm font-medium text-cova-text">Import Data</p>
               <p className="text-xs text-cova-textMuted mt-0.5">Restore from a Cova backup file</p>
             </div>
-            <Button variant="secondary" onClick={handleImport}><Upload className="w-4 h-4" /> Import</Button>
+            <BackupImport />
           </div>
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex-1 min-w-[10rem]">
               <p className="text-sm font-medium text-cova-text">Storage Usage</p>
               <p className="text-xs text-cova-textMuted mt-0.5">{credentials.length} credentials · {notes.length} notes</p>
             </div>
