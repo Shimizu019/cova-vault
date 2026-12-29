@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 const isNativePlatform = Capacitor.isNativePlatform();
 const isNative = Capacitor.isPluginAvailable('Preferences') && isNativePlatform;
 
-const DEBUG = true;
+const DEBUG = false;
 
 function log(...args: unknown[]) {
   if (DEBUG) console.log('[storage]', ...args);
@@ -74,6 +74,7 @@ function createNativeAdapter(): NativeStorageLike {
     },
     setItem: (key, value) => {
       // Update the read cache first so immediate reads see the new value.
+      const previous = cache.get(key);
       cache.set(key, value);
       log('setItem(native)', key, `${value.length} chars`, 'writing');
 
@@ -83,17 +84,31 @@ function createNativeAdapter(): NativeStorageLike {
       // instead of being swallowed, so a failed write can never be mistaken for
       // a successful save.
       const write = (async () => {
-        await Preferences.set({ key, value });
+        try {
+          await Preferences.set({ key, value });
+        } catch (error) {
+          if (cache.get(key) === value) {
+            if (previous === undefined) cache.delete(key);
+            else cache.set(key, previous);
+          }
+          throw error;
+        }
         log('setItem(native)', key, 'SUCCESS');
       })();
 
       return track(write);
     },
     removeItem: (key) => {
+      const previous = cache.get(key);
       cache.delete(key);
       log('removeItem(native)', key, 'removing');
       const write = (async () => {
-        await Preferences.remove({ key });
+        try {
+          await Preferences.remove({ key });
+        } catch (error) {
+          if (!cache.has(key) && previous !== undefined) cache.set(key, previous);
+          throw error;
+        }
         log('removeItem(native)', key, 'SUCCESS');
       })();
       return track(write);
@@ -117,6 +132,7 @@ export function getStorage(): StorageLike {
 }
 
 export async function initStorage(): Promise<void> {
+  if (isNativePlatform && !isNative) throw new Error('Vault storage is unavailable on this device.');
   if (!isNative) {
     log('initStorage: web platform, skipping');
     return;
@@ -137,6 +153,7 @@ export async function initStorage(): Promise<void> {
     log('initStorage: complete');
   } catch (err) {
     logError('initStorage failed', err);
+    throw new Error('Could not read vault storage. Please retry.');
   }
 }
 
