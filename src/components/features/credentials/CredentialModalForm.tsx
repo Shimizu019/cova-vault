@@ -1,3 +1,4 @@
+import { generatePassword as createPassword } from "@lib/crypto/passwordGenerator";
 import { useState } from "react";
 import { Eye, EyeOff, RefreshCw, FolderOpen, Plus } from "lucide-react";
 import { Button } from "@components/ui/Button";
@@ -9,14 +10,15 @@ import type { Credential } from "@lib/types";
 
 interface CredentialFormProps {
   initial?: Credential | null;
+  initialPassword?: string;
   onSubmit: (data: { name: string; username: string; password: string; website: string; tags: string[]; folderId?: string }) => void;
 }
 
-export function CredentialForm({ initial, onSubmit }: CredentialFormProps) {
+export function CredentialForm({ initial, initialPassword, onSubmit }: CredentialFormProps) {
   const { folders, addFolder } = useCredentialStore();
   const [name, setName] = useState(initial?.name ?? "");
   const [username, setUsername] = useState(initial?.username ?? "");
-  const [password, setPassword] = useState(initial?.password ?? "");
+  const [password, setPassword] = useState(initial?.password ?? initialPassword ?? "");
   const [website, setWebsite] = useState(initial?.website ?? "");
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
@@ -49,9 +51,7 @@ export function CredentialForm({ initial, onSubmit }: CredentialFormProps) {
   };
 
   const generatePassword = () => {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()";
-    const len = 20;
-    setPassword(Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join(""));
+    setPassword(createPassword(20));
     setShowPassword(false);
   };
 
