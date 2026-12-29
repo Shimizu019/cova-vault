@@ -105,7 +105,7 @@ export function About() {
     if (update === 'checking') return;
     setUpdate('checking');
     try {
-      const release = await fetchLatestRelease();
+      const release = await fetchLatestRelease(build.version);
       if (!release.tagName) throw new Error('No release tag returned');
       setLatestTag(release.tagName);
       const cmp = compareVersions(release.tagName, build.version);
@@ -136,10 +136,9 @@ export function About() {
     );
   }
 
-  const versionLine =
-    build.buildTime && build.buildTime !== 'unknown'
-      ? `Stable ${build.version} (${formatBuildDate(build.buildTime)})`
-      : `Stable ${build.version}`;
+  const channel = build.version.includes('-beta') ? 'Beta' : build.tag.startsWith('v') ? 'Stable' : 'Local';
+  const builtAt = build.buildTime && build.buildTime !== 'unknown' ? ` (${formatBuildDate(build.buildTime)})` : '';
+  const versionLine = `${channel} ${build.version}${builtAt}`;
   const versionSubline =
     build.tag && build.tag !== 'unknown' && build.tag !== 'local'
       ? `Channel: ${build.tag} · Build: ${build.buildNumber}`
