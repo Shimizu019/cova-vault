@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { AboutSubHeader, AboutSubLayout } from '@components/features/about/AboutShared';
 
-const LAST_UPDATED = 'October 1, 2026';
+const LAST_UPDATED = 'December 29, 2026';
 
 
 function PolicySection({ index, title, children }: { index: string; title: string; children: ReactNode }) {
@@ -46,9 +46,7 @@ export function AboutPrivacy() {
 
         <PolicySection index="3." title="Personal Information">
           <p>
-            Cova Vault does not ask for, collect, or store personal information such as
-            your name, email address, or location. The optional profile name and avatar in
-            Settings are stored only on your device and are never transmitted anywhere.
+            Your optional profile name, email address, and avatar are stored locally.
           </p>
         </PolicySection>
 
@@ -56,30 +54,34 @@ export function AboutPrivacy() {
           <p>
             Credentials, notes, tasks, wallet entries, savings goals, folders, favorites,
             calendar items, and the activity log all live in the encrypted vault on your
-            device. Locking the vault clears the decryption key from memory; only the
-            encrypted data remains until you unlock again with your master password.
+            device. Locking Cova closes your session and clears the open vault data.
+          </p>
+          <p>
+            Copying puts the selected text on your system clipboard. Android marks
+            copied credentials as sensitive. Automatic clearing depends on the app
+            staying open and having clipboard access. Other apps and clipboard history
+            may retain copies.
+          </p>
+          <p>
+            If you enable the Android widget, it saves a separate summary in app
+            preferences. Your balance, task count, next task title, and savings
+            progress remain visible on the home screen while the vault is locked.
+            Turn off the widget in Settings to clear this summary.
           </p>
         </PolicySection>
 
         <PolicySection index="5." title="Third-Party Services">
-          <p>Two limited exceptions involve third parties:</p>
-          <ul className="list-disc pl-5 space-y-1.5">
-            <li>
-              Fonts: the app loads the Inter and JetBrains Mono typefaces from Google
-              Fonts. Google may log the request as it would for any website asset.
-            </li>
-            <li>
-              Update checks: only when you tap &ldquo;Check for updates&rdquo; does the
-              app query the public GitHub releases API for this repository to compare
-              versions. No vault data is ever included in that request.
-            </li>
-          </ul>
+          <p>
+            Inter and JetBrains Mono are bundled with the app. Opening the changelog
+            or checking for updates contacts GitHub for public release information.
+            GitHub receives connection details such as your IP address. These requests
+            do not include vault entries.
+          </p>
         </PolicySection>
 
         <PolicySection index="6." title="Security">
           <p>
-            Your master password is never stored — only a salted verification hash used
-            to unlock the vault. Choose a strong, unique master password and keep your
+            PIN unlock uses protected data stored on this device. Choose a strong, unique master password and keep your
             device itself locked. Anyone with access to your unlocked device can access
             the vault, so use the Lock feature and automatic locking when stepping away.
           </p>
