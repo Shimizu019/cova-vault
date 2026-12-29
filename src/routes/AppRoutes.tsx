@@ -1,4 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { isFirstTime } from '@lib/auth/authStorage';
+import { SecuritySection } from '@features/settings/SecuritySection';
+import { useAutoLock } from '@hooks/useAutoLock';
 import { unlockMethod } from '@lib/crypto/vaultStorage';
 import { AppShell } from '@layout/AppShell';
 import { Dashboard } from '@pages/Dashboard';
@@ -29,8 +32,22 @@ interface AppRoutesProps {
   needsOnboarding?: boolean;
 }
 
+// The shared setup password must never open the dashboard or creation forms.
+function SetupPassword() {
+  useAutoLock();
+  return (
+    <main className="h-dvh overflow-y-auto bg-cova-bg text-cova-text">
+      <div className="mx-auto max-w-lg px-4 py-14">
+        <h1 className="mb-4 text-xl font-bold">Set your master password</h1>
+        <SecuritySection />
+      </div>
+    </main>
+  );
+}
+
 function UnlockedShell() {
-  return unlockMethod() ? <AppShell /> : <Navigate to="/lock" replace />;
+  if (!unlockMethod()) return <Navigate to="/lock" replace />;
+  return isFirstTime() ? <SetupPassword /> : <AppShell />;
 }
 
 export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
@@ -41,7 +58,7 @@ export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
         path="/getting-started"
         element={needsOnboarding ? <GettingStartedPage /> : <Navigate to="/lock" replace />}
       />
-      <Route path="/diagnostics" element={<DiagnosticsPage />} />
+      {import.meta.env.DEV && <Route path="/diagnostics" element={<DiagnosticsPage />} />}
       {/* Root redirect lives OUTSIDE AppShell so first-run/relaunch never
           flashes the main shell before onboarding/Lock renders. */}
       <Route path="/" element={<Navigate to={needsOnboarding ? '/getting-started' : '/lock'} replace />} />
@@ -55,6 +72,7 @@ export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/schedule" element={<Schedule />} />
         <Route path="/wallet" element={<Wallet />} />
+        <Route path="/wallet/transactions" element={<Wallet history />} />
         <Route path="/money-tracker" element={<Navigate to="/wallet-tracker" replace />} />
         <Route path="/wallet-tracker" element={<MoneyTracker />} />
         <Route path="/savings" element={<Savings />} />
