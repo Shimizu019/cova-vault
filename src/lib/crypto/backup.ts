@@ -1,5 +1,9 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { encryptPayload, decryptPayload } from './vaultStorage';
+import { isInitialized } from '../auth/authStorage';
+import { getStorage } from '../storage/storage';
+import { withFilePicker } from '../storage/filePicker';
+import { base64ToBuffer, deriveKey } from './vaultCrypto';
+import { encryptPayload, decryptPayload, getVaultKey, VAULT_SALT_KEY } from './vaultStorage';
 
 interface BackupPickerPlugin {
   save(options: { filename: string; contents: string }): Promise<{ uri: string; filename?: string }>;
@@ -10,10 +14,15 @@ const BackupPicker = registerPlugin<BackupPickerPlugin>('BackupPicker');
 export async function exportEncryptedBackup(
   data: unknown
 ): Promise<{ filename: string; location: string }> {
+  const session = getVaultKey();
+  const salt = getStorage().getItem(VAULT_SALT_KEY);
+  if (!session || !salt || !isInitialized()) throw new Error('Unlock the vault first.');
   const plaintext = JSON.stringify(data);
   const encrypted = await encryptPayload(plaintext);
+  if (getVaultKey() !== session) throw new Error('Vault session changed.');
   const payload = {
-    version: 1,
+    version: 2,
+    salt,
     encrypted: true,
     data: encrypted,
     timestamp: new Date().toISOString(),
@@ -22,7 +31,7 @@ export async function exportEncryptedBackup(
   const filename = `cova-backup-${new Date().toISOString().split('T')[0]}.json`;
 
   if (Capacitor.isNativePlatform()) {
-    const result = await BackupPicker.save({ filename, contents: json });
+    const result = await withFilePicker(() => BackupPicker.save({ filename, contents: json }));
     return { filename: result.filename ?? filename, location: result.uri };
   }
 
@@ -34,11 +43,12 @@ export async function exportEncryptedBackup(
     }) => Promise<{ name: string; createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> }>;
   };
 
-  if (pickerWindow.showSaveFilePicker) {
-    const handle = await pickerWindow.showSaveFilePicker({
+  const pick = pickerWindow.showSaveFilePicker?.bind(pickerWindow);
+  if (pick) {
+    const handle = await withFilePicker(() => pick({
       suggestedName: filename,
       types: [{ description: 'Encrypted Cova backup', accept: { 'application/json': ['.json'] } }],
-    });
+    }));
     const writable = await handle.createWritable();
     await writable.write(blob);
     await writable.close();
@@ -54,14 +64,40 @@ export async function exportEncryptedBackup(
   return { filename, location: 'Browser default downloads folder (exact path is not available to the app)' };
 }
 
-export async function importEncryptedBackup(file: File): Promise<unknown> {
-  const text = await file.text();
-  const payload = JSON.parse(text);
-  
-  if (!payload.encrypted || !payload.data) {
-    throw new Error('Invalid backup format');
-  }
+export interface BackupFile {
+  name: string;
+  data: string;
+  salt?: string;
+  needsPassword: boolean;
+}
 
-  const decrypted = await decryptPayload(payload.data);
-  return JSON.parse(decrypted);
+export async function readBackup(file: File): Promise<BackupFile> {
+  const payload = JSON.parse(await file.text());
+  if (!payload || payload.encrypted !== true || typeof payload.data !== 'string' ||
+      (payload.version !== 1 && payload.version !== 2)) {
+    throw new Error('Invalid backup format.');
+  }
+  const salt = payload.version === 2 ? payload.salt : undefined;
+  if (payload.version === 2 && (typeof salt !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(salt))) {
+    throw new Error('Invalid backup salt.');
+  }
+  return {
+    name: file.name,
+    data: payload.data,
+    salt,
+    needsPassword: salt !== undefined && salt !== getStorage().getItem(VAULT_SALT_KEY),
+  };
+}
+
+export async function decryptBackup(file: BackupFile, password: string): Promise<unknown> {
+  const session = getVaultKey();
+  if (!session || !isInitialized()) throw new Error('Unlock the vault first.');
+  let key = session;
+  if (file.salt && file.needsPassword) {
+    if (!password) throw new Error('Missing backup password.');
+    key = (await deriveKey(password, base64ToBuffer(file.salt))).key;
+  }
+  const plaintext = await decryptPayload(file.data, key);
+  if (session !== getVaultKey()) throw new Error('Vault session changed.');
+  return JSON.parse(plaintext);
 }
