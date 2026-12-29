@@ -43,7 +43,7 @@
 the tools most people need day-to-day — password storage, notes, tasks, finance tracking, savings goals,
 favorites, and a unified activity log — into a single, fast, and responsive interface.
 
-Cova stores vault data locally on each device. The browser and Android app do not sync automatically. Create an encrypted backup before clearing app or browser data.
+Cova stores vault data locally on each device. The browser and Android app do not sync automatically. Keep your original installation and verify a restore before clearing any app or browser data. Version 1 backups require the original vault key and cannot independently restore a fresh installation.
 
 ## Features
 
@@ -79,6 +79,8 @@ When you open one of these pages, its icon changes to **Home**. Tap it to return
 3. Lock the vault and tap **Use PIN**. Enable **Show PIN first** in Security to open the keypad by default. Tap **Password** on the keypad to switch back.
 
 **Keep your master password.** After five incorrect PIN attempts, unlock with your master password and set up a new PIN. Changing your master password also removes the PIN. Encrypted backups exclude PIN enrollment.
+
+In this source build, **Settings → Backup & Export** creates version 2 files. To restore on another installation, set up its own master password, choose **Import**, and enter the master password used when the backup was made. Restore replaces the records and profile, disables the home screen widget, and locks the vault. Use the destination password or PIN to reopen it. Version 1 files lack the vault salt. Do not uninstall an older beta or change its password as a migration step. See the [Android signing and upgrade notes](docs/android-release-signing.md).
 
 When testing in Mobile Preview, refresh the page in the same browser profile using the same address and port. Switching between localhost and a network IP opens a separate browser vault.
 
@@ -292,9 +294,10 @@ Promotion from `Beta-Release.apk` to `main` happens only after: tests, lint,
 production build, Android build verification, persistence/authentication/settings/
 responsive-UI checks, and final review — via pull request.
 
-Versioning: beta releases are tagged from beta-tested commits as `vX.Y.Z-beta.N`;
-the stable tag `vX.Y.Z` is cut only from `main`. Existing tags and GitHub releases
-are never deleted, moved, or rewritten.
+Tag beta-tested commits as `vX.Y.Z-beta` or `vX.Y.Z-beta.N`. Cut stable tags
+only from `main`. Increase the numeric version for every distributed Android
+build, including the move from beta to stable. Changing only the suffix leaves
+the Android version code unchanged. Preserve existing tags and releases.
 
 ### Continuous Integration
 
