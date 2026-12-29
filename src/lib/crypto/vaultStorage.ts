@@ -1,9 +1,9 @@
-import { deriveKey } from './vaultCrypto';
+import { MASTER_VERIFIER_KEY, VAULT_JOURNAL_KEY } from '../auth/authStorage';
 import { getStorage } from '../storage/storage';
 
 const storage = getStorage();
 
-const DEBUG = true;
+const DEBUG = false;
 
 function log(...args: unknown[]) {
   if (DEBUG) console.log('[vaultStorage]', ...args);
@@ -34,7 +34,7 @@ export function unlockMethod() {
   return sessionMethod;
 }
 
-const VAULT_SALT_KEY = 'cova:vault-salt';
+export const VAULT_SALT_KEY = 'cova:vault-salt';
 
 export function setVaultKey(key: CryptoKey | null) {
   log('setVaultKey', key ? 'SET' : 'CLEARED');
@@ -50,7 +50,7 @@ export function isVaultUnlocked(): boolean {
   return vaultKey !== null;
 }
 
-const PERSISTED_STORE_KEYS = [
+export const PERSISTED_STORE_KEYS = [
   'cova-credential-store',
   'cova-note-store',
   'cova-task-store',
@@ -60,38 +60,13 @@ const PERSISTED_STORE_KEYS = [
   'cova-settings-store',
 ];
 
-export async function logVaultDataMetadata(stage: string): Promise<void> {
-  const summary: Record<string, unknown> = {};
-  for (const key of PERSISTED_STORE_KEYS) {
-    const raw = storage.getItem(key);
-    if (!raw) {
-      summary[key] = { present: false };
-      continue;
-    }
-
-    const metadata: Record<string, unknown> = { present: true, encryptedChars: raw.length };
-    if (vaultKey) {
-      try {
-        const parsed = JSON.parse(await decryptPayload(raw)) as Record<string, unknown>;
-        for (const field of ['credentials', 'notes', 'tasks', 'records', 'budgets', 'goals', 'activities']) {
-          const value = parsed[field];
-          if (Array.isArray(value)) metadata[`${field}Count`] = value.length;
-        }
-      } catch {
-        metadata.decryptable = false;
-      }
-    }
-    summary[key] = metadata;
-  }
-  log('metadata', stage, summary);
-}
-
 export async function getOrCreateVaultSalt(): Promise<Uint8Array> {
   log('getOrCreateVaultSalt: reading...');
   const existing = await storage.getItem(VAULT_SALT_KEY);
-  if (existing) {
+  if (existing !== null) {
     log('getOrCreateVaultSalt: found existing');
     const decoded = atob(existing);
+    if (decoded.length !== 16) throw new Error('Vault salt is invalid.');
     const bytes = new Uint8Array(decoded.length);
     for (let i = 0; i < decoded.length; i++) {
       bytes[i] = decoded.charCodeAt(i);
@@ -99,6 +74,9 @@ export async function getOrCreateVaultSalt(): Promise<Uint8Array> {
     return bytes;
   }
 
+  if (PERSISTED_STORE_KEYS.some(key => storage.getItem(key) !== null)) {
+    throw new Error('Cannot replace a missing salt for an existing vault.');
+  }
   log('getOrCreateVaultSalt: generating new salt');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   await storage.setItem(VAULT_SALT_KEY, btoa(String.fromCharCode(...salt)));
@@ -180,8 +158,8 @@ function isEncryptedPayload(value: unknown): value is EncryptedPayload {
  * Callers that want a non-throwing read must catch explicitly (see
  * vaultStorage.getItem, which returns null, and readStoreEnvelope below).
  */
-export async function decryptPayload(encrypted: string): Promise<string> {
-  if (!vaultKey) {
+export async function decryptPayload(encrypted: string, key = vaultKey): Promise<string> {
+  if (!key) {
     throw new Error('Vault is locked');
   }
 
@@ -202,7 +180,7 @@ export async function decryptPayload(encrypted: string): Promise<string> {
   const data = base64ToBuffer(parsed.data);
   const decrypted = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
-    vaultKey,
+    key,
     data.buffer as ArrayBuffer
   );
   const result = new TextDecoder().decode(decrypted);
@@ -268,7 +246,11 @@ export const vaultStorage: VaultStorageEngine = {
 
   async setItem(key, value) {
     log('setItem', key, 'plaintext', `${value.length} chars`);
+    const verifier = storage.getItem(MASTER_VERIFIER_KEY);
     const encrypted = await encryptPayload(value);
+    if (storage.getItem(VAULT_JOURNAL_KEY) !== null || storage.getItem(MASTER_VERIFIER_KEY) !== verifier) {
+      throw new Error('Vault changed during save.');
+    }
     log('setItem', key, 'encrypted', `${encrypted.length} chars`, 'writing...');
     await storage.setItem(key, encrypted);
     log('setItem', key, 'SUCCESS');
@@ -291,73 +273,10 @@ export const vaultStorage: VaultStorageEngine = {
 };
 
 export async function purgeVaultData() {
-  const keys = [
-    'cova:vault-salt',
-    'cova-credential-store',
-    'cova-note-store',
-    'cova-task-store',
-    'cova-wallet-store',
-    'cova-savings-store',
-    'cova-activity-store',
-    'cova-settings-store',
-    'cova-ui-store',
-  ];
+  const keys = [VAULT_SALT_KEY, ...PERSISTED_STORE_KEYS, 'cova-ui-store'];
   for (const key of keys) {
     await storage.removeItem(key);
   }
-}
-
-export async function reencryptVault(oldKey: CryptoKey, newPassword: string): Promise<CryptoKey> {
-  if (sessionMethod !== 'password' || vaultKey !== oldKey) throw new Error('Master password required');
-  const { key: newKey, salt: newSalt } = await deriveKey(newPassword);
-  await setVaultSalt(newSalt);
-  
-  const storeKeys = [
-    'cova-credential-store',
-    'cova-note-store',
-    'cova-task-store',
-    'cova-wallet-store',
-    'cova-savings-store',
-    'cova-activity-store',
-    'cova-settings-store',
-    'cova-ui-store',
-  ];
-
-  for (const storeKey of storeKeys) {
-    const raw = await storage.getItem(storeKey);
-    if (!raw) continue;
-    
-    let plaintext: string;
-    try {
-      const payload = JSON.parse(raw);
-      const iv = base64ToBuffer(payload.iv);
-      const data = base64ToBuffer(payload.data);
-      const decrypted = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
-        oldKey,
-        data.buffer as ArrayBuffer
-      );
-      plaintext = new TextDecoder().decode(decrypted);
-    } catch {
-      continue;
-    }
-
-    const newIv = crypto.getRandomValues(new Uint8Array(12));
-    const encoded = new TextEncoder().encode(plaintext);
-    const newCiphertext = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: newIv.buffer as ArrayBuffer },
-      newKey,
-      encoded
-    );
-
-    const newPayload = {
-      iv: arrayBufferToBase64(newIv.buffer as ArrayBuffer),
-      data: arrayBufferToBase64(newCiphertext),
-    };
-     await storage.setItem(storeKey, JSON.stringify(newPayload));
-  }
-
-  return newKey;
 }
 
 export { deriveKey } from './vaultCrypto';
