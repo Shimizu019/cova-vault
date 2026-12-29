@@ -16,8 +16,12 @@ export function Favorites() {
   const shown = favs.filter((c) => !q || c.name.toLowerCase().includes(q) || c.username.toLowerCase().includes(q));
 
   const handleCopy = async (text: string, label: string) => {
-    await secureCopy(text);
-    addToast(label + ' copied to clipboard', 'success');
+    try {
+      await secureCopy(text);
+      addToast(label + ' copied to clipboard', 'success');
+    } catch {
+      addToast('Could not copy. Check clipboard access.', 'error');
+    }
   };
 
   const handleOpen = (website: string) => {
