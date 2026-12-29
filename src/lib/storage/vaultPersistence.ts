@@ -45,7 +45,7 @@
  */
 import { getStorage } from './storage';
 import { isReminderList } from '../calendar';
-import { readStoreEnvelope, type PersistEnvelope } from '../crypto/vaultStorage';
+import { isVaultUnlocked, readStoreEnvelope, type PersistEnvelope } from '../crypto/vaultStorage';
 import {
   markStoreHydrated,
   markStoreHydrating,
@@ -67,6 +67,7 @@ import {
 /** Minimal view of a zustand store, so the registry stays type-safe without `any`. */
 interface AnyStoreApi {
   getState: () => Record<string, unknown>;
+  getInitialState: () => Record<string, unknown>;
   setState: (partial: Record<string, unknown>) => void;
 }
 
@@ -153,11 +154,11 @@ export const VAULT_STORES: VaultStoreDescriptor[] = [
     countFields: [],
     plain: true,
     read: () => asApi(useUIStore).getState(),
-    apply: (s) => asApi(useUIStore).setState(s),
+    apply: (s) => useUIStore.setState({ sidebarCollapsed: s.sidebarCollapsed === true }),
   },
 ];
 
-const DEBUG = true;
+const DEBUG = false;
 function log(...args: unknown[]) {
   if (DEBUG) console.log('[vaultPersistence]', ...args);
 }
@@ -303,6 +304,16 @@ export async function hydrateAllStores(): Promise<HydrateResult[]> {
  */
 export function resetVaultPersistence(): void {
   resetHydrationGates();
+  if (!isVaultUnlocked()) {
+    // Drop decrypted data after closing the write gates. No default state
+    // may be persisted over existing encrypted data.
+    for (const store of [useCredentialStore, useNoteStore, useTaskStore,
+      useWalletStore, useSavingsStore, useActivityStore, useSettingsStore]) {
+      const api = asApi(store);
+      api.setState(api.getInitialState());
+    }
+  }
+  useUIStore.setState({ searchQuery: '', passwordVisibility: {}, toasts: [] });
   log('resetVaultPersistence: gates re-armed');
 }
 
