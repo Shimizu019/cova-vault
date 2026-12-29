@@ -1,8 +1,11 @@
 import { create } from "zustand";
-import type { WalletRecord, Budget, ActivityItem, Wallet, WalletType } from "../types";
-import { generateId, formatPHP } from "../utils";
+import type { WalletRecord, Budget, ActivityItem, Wallet, WalletType, WalletColor } from "../types";
+import { generateId, formatPHP, toLocalDateString } from "../utils";
 import { useActivityStore } from "./activityStore";
-import { encryptedPersist } from "../crypto/encryptedStorage";
+import { encryptedPersist, isStoreHydrated, pendingStoreWrite } from "../crypto/encryptedStorage";
+import { getVaultKey } from "../crypto/vaultStorage";
+
+const storeName = "cova-wallet-store";
 
 export type WalletRecordInput = Omit<WalletRecord, "id" | "walletId" | "createdAt" | "updatedAt"> & {
   walletId?: string;
@@ -55,7 +58,7 @@ export interface WalletState {
   setBudget: (budget: Budget) => void;
   updateBudget: (id: string, limit: number) => void;
   deleteBudget: (id: string) => void;
-  addWallet: (name: string, type: WalletType, initialAmount?: number) => Wallet;
+  addWallet: (name: string, type: WalletType, initialAmount?: number, cardColor?: WalletColor) => Wallet;
   updateWallet: (id: string, updates: Partial<Omit<Wallet, "id" | "createdAt">>) => void;
   deleteWallet: (id: string) => void;
   setStartingBalanceForWallet: (walletId: string, amount: number) => void;
@@ -68,11 +71,10 @@ export interface WalletState {
 
 /** Helper to add a wallet activity to the activity store */
 const pushActivity = (activity: Omit<ActivityItem, "id" | "timestamp">) => {
-  try {
-    useActivityStore.getState().addActivity(activity);
-  } catch {
-    // silently fail if store is not yet initialized
-  }
+  const session = getVaultKey();
+  void pendingStoreWrite(storeName)?.then(() => {
+    if (session && session === getVaultKey()) useActivityStore.getState().addActivity(activity);
+  }, () => { /* An unsuccessful save must not appear in the activity log. */ });
 };
 
 const toCents = (amount: number) => Math.round(amount * 100);
@@ -88,6 +90,33 @@ const isStartingBalanceRecord = (record: Pick<WalletRecord, "id">) =>
  * balances and history are preserved exactly.
  */
 const isTrackerRecord = (record: Pick<WalletRecord, "source">) => record.source === "tracker";
+
+function openingRecord(walletId: string, amount: number, now: Date): WalletRecord {
+  return {
+    id: `starting-balance:${walletId}`, walletId, amount,
+    date: toLocalDateString(now), time: now.toTimeString().slice(0, 8),
+    description: "Starting Balance", category: "Salary", type: "income",
+    cashGiven: 0, change: 0, note: "Initial starting balance",
+    createdAt: now.toISOString(), updatedAt: now.toISOString(),
+  };
+}
+
+// One pass for the carousel and wallet picker. A transfer still counts on
+// its surviving side if the other wallet was deleted.
+export function walletBalances(wallets: Wallet[], records: WalletRecord[]) {
+  const cents = new Map(wallets.map(wallet => [wallet.id, 0]));
+  for (const record of records) {
+    if (isTrackerRecord(record)) continue;
+    const { walletId, destinationWalletId, type } = record;
+    const amount = toCents(record.amount);
+    const source = cents.get(walletId);
+    if (source !== undefined) cents.set(walletId, source + (type === "income" ? amount : -amount));
+    if (type === "transfer" && destinationWalletId && cents.has(destinationWalletId)) {
+      cents.set(destinationWalletId, cents.get(destinationWalletId)! + amount);
+    }
+  }
+  return new Map(Array.from(cents, ([id, value]) => [id, fromCents(value)]));
+}
 
 type PersistedWalletData = {
   wallets?: Wallet[];
@@ -106,7 +135,7 @@ export function normalizeWalletState(input: unknown): Partial<WalletState> {
   const hasLegacyData = records.length > 0 || startingBalance > 0;
   if (wallets.length === 0 && !hasLegacyData) return { wallets: [], records: [], startingBalance: 0, budgets };
 
-  const now = nowIso();
+  const now = new Date();
   const normalizedWallets = wallets.length > 0
     ? wallets
     : [{
@@ -115,18 +144,17 @@ export function normalizeWalletState(input: unknown): Partial<WalletState> {
         type: "cash",
         currency: "PHP",
         icon: "Wallet",
-        createdAt: now,
-        updatedAt: now,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
       } satisfies Wallet];
   const fallbackWalletId = normalizedWallets[0].id;
   const walletIds = new Set(normalizedWallets.map((wallet) => wallet.id));
   const normalizedRecords = records
     .filter((record) => record.id !== "starting-balance" && (!record.id.startsWith("starting-balance:") || walletIds.has(record.walletId)))
     .map((record) => (
-      // Tracker records keep their walletId verbatim: an empty or dangling id
-      // is a valid "not associated" label and must never be remapped onto a
-      // real wallet (that would make the tracker record look wallet-linked).
-      isTrackerRecord(record)
+      // Tracker records can be unlinked. Transfers may have a deleted source
+      // or destination. Remapping these ids would change an unrelated balance.
+      isTrackerRecord(record) || record.type === "transfer"
         ? record
         : ({
             ...record,
@@ -135,25 +163,10 @@ export function normalizeWalletState(input: unknown): Partial<WalletState> {
     ));
   const currentStartingRecordId = `starting-balance:${fallbackWalletId}`;
   const hasStartingRecord = normalizedRecords.some((record) => record.id === currentStartingRecordId);
-  const startingRecord: WalletRecord = {
-    id: currentStartingRecordId,
-    walletId: fallbackWalletId,
-    date: now.split("T")[0],
-    time: now.split("T")[1].split(".")[0],
-    description: "Starting Balance",
-    category: "Salary",
-    amount: startingBalance,
-    type: "income",
-    cashGiven: 0,
-    change: 0,
-    note: "Initial starting balance",
-    createdAt: now,
-    updatedAt: now,
-  };
   return {
     wallets: normalizedWallets,
     records: startingBalance > 0 && !hasStartingRecord
-      ? [...normalizedRecords, startingRecord]
+      ? [...normalizedRecords, openingRecord(fallbackWalletId, startingBalance, now)]
       : normalizedRecords,
     startingBalance,
     budgets,
@@ -307,10 +320,7 @@ export const useWalletStore = create<WalletState>()(
           });
         }
       },
-      getBalance: () => fromCents(get().records.reduce((sum, r) => {
-        if (r.type === "transfer" || isTrackerRecord(r)) return sum;
-        return sum + (r.type === "income" ? toCents(r.amount) : -toCents(r.amount));
-      }, 0)),
+      getBalance: () => get().getTotalBalance(),
       getMonthlyIncome: () => {
         const month = new Date().toISOString().slice(0, 7);
         return get().records
@@ -407,19 +417,27 @@ export const useWalletStore = create<WalletState>()(
           });
         }
       },
-      addWallet: (name, type, initialAmount = 0) => {
+      addWallet: (name, type, initialAmount = 0, cardColor) => {
+        if (!Number.isFinite(initialAmount) || initialAmount < 0) throw new Error("Starting balance must be zero or greater");
         const now = nowIso();
         const wallet: Wallet = {
           id: generateId(),
           name: name.trim() || "Wallet",
           type,
+          cardColor,
           currency: "PHP",
           icon: type === "cash" ? "Wallet" : type === "bank" ? "Landmark" : "Smartphone",
           createdAt: now,
           updatedAt: now,
         };
-        set((s) => ({ wallets: [...s.wallets, wallet] }));
-        if (initialAmount > 0) get().setStartingBalanceForWallet(wallet.id, initialAmount);
+        // Persist the wallet and its opening entry in the same encrypted snapshot.
+        set((s) => ({
+          wallets: [...s.wallets, wallet],
+          startingBalance: s.wallets.length ? s.startingBalance : initialAmount,
+          records: initialAmount > 0
+            ? [...s.records, openingRecord(wallet.id, initialAmount, new Date(now))]
+            : s.records,
+        }));
         pushActivity({
           type: "wallet",
           title: "Wallet added",
@@ -440,34 +458,23 @@ export const useWalletStore = create<WalletState>()(
         if (get().wallets.length <= 1) throw new Error("Keep at least one wallet");
         const wallet = get().wallets.find((item) => item.id === id);
         if (!wallet) return;
-        set((s) => ({
-          wallets: s.wallets.filter((item) => item.id !== id),
-          // Only wallet-side transactions are removed with the wallet. Wallet
-          // Tracker records are independent and stay in the tracker history
-          // (they render with an "Unknown" wallet label afterwards).
-          records: s.records.filter((record) => record.walletId !== id || isTrackerRecord(record)),
-        }));
+        set((s) => {
+          const wallets = s.wallets.filter((item) => item.id !== id);
+          const ids = new Set(wallets.map(item => item.id));
+          const records = s.records.filter(record =>
+            isTrackerRecord(record) || ids.has(record.walletId) ||
+            (record.type === "transfer" && ids.has(record.destinationWalletId ?? ""))
+          );
+          // Don't apply a deleted first wallet's legacy opening balance to its successor.
+          const startingBalance = records.find(record => record.id === `starting-balance:${wallets[0].id}`)?.amount ?? 0;
+          return { wallets, records, startingBalance };
+        });
         pushActivity({ type: "wallet", title: "Wallet deleted", detail: wallet.name });
       },
       setStartingBalanceForWallet: (walletId, amount) => {
         if (!get().wallets.some((wallet) => wallet.id === walletId)) throw new Error("Wallet not found");
         if (!Number.isFinite(amount) || amount < 0) throw new Error("Starting balance must be zero or greater");
-        const now = nowIso();
-        const record: WalletRecord = {
-          id: `starting-balance:${walletId}`,
-          walletId,
-          date: now.slice(0, 10),
-          time: now.slice(11, 19),
-          description: "Starting Balance",
-          category: "Salary",
-          amount,
-          type: "income",
-          cashGiven: 0,
-          change: 0,
-          note: "Initial starting balance",
-          createdAt: now,
-          updatedAt: now,
-        };
+        const record = openingRecord(walletId, amount, new Date());
         set((s) => ({
           startingBalance: s.wallets[0]?.id === walletId ? amount : s.startingBalance,
           records: [...s.records.filter((item) => item.id !== record.id), record],
@@ -487,8 +494,8 @@ export const useWalletStore = create<WalletState>()(
           id: generateId(),
           walletId: sourceWalletId,
           destinationWalletId,
-          date: now.slice(0, 10),
-          time: now.slice(11, 19),
+          date: toLocalDateString(new Date(now)),
+          time: new Date(now).toTimeString().slice(0, 8),
           description: `Transfer to ${destination.name}`,
           category: "Transfer",
           amount,
@@ -504,19 +511,11 @@ export const useWalletStore = create<WalletState>()(
           detail: `${source.name} → ${destination.name} ${formatPHP(amount)}`,
         });
       },
-      getWalletBalance: (walletId) => fromCents(get().records.reduce((sum, record) => {
-        if (isTrackerRecord(record)) return sum;
-        if (record.walletId === walletId && record.type !== "transfer") {
-          return sum + (record.type === "income" ? toCents(record.amount) : -toCents(record.amount));
-        }
-        if (record.type === "transfer" && record.walletId === walletId) return sum - toCents(record.amount);
-        if (record.type === "transfer" && record.destinationWalletId === walletId) return sum + toCents(record.amount);
-        return sum;
-      }, 0)),
-      getTotalBalance: () => fromCents(get().records.reduce((sum, record) => {
-        if (record.type === "transfer" || isTrackerRecord(record)) return sum;
-        return sum + (record.type === "income" ? toCents(record.amount) : -toCents(record.amount));
-      }, 0)),
+      getWalletBalance: (walletId) => walletBalances(get().wallets, get().records).get(walletId) ?? 0,
+      getTotalBalance: () => {
+        const balances = walletBalances(get().wallets, get().records);
+        return fromCents(Array.from(balances.values()).reduce((sum, amount) => sum + toCents(amount), 0));
+      },
       getWalletTransactions: (walletId) => get().records.filter((record) =>
         !isTrackerRecord(record) &&
         (record.walletId === walletId || (record.type === "transfer" && record.destinationWalletId === walletId))
@@ -524,7 +523,7 @@ export const useWalletStore = create<WalletState>()(
       getTransfers: () => get().records.filter((record) => record.type === "transfer"),
     }),
     {
-      name: "cova-wallet-store",
+      name: storeName,
       partialize: (state) => ({
         wallets: state.wallets,
         records: state.records,
@@ -534,3 +533,26 @@ export const useWalletStore = create<WalletState>()(
     }
   )
 );
+
+/** Only confirm a form after its own encrypted write succeeds. */
+export async function saveWalletChange<T>(change: (wallet: WalletState) => T): Promise<T> {
+  const session = getVaultKey();
+  if (!session || !isStoreHydrated(storeName)) throw new Error("Unlock the vault again before saving.");
+  const before = useWalletStore.getState();
+  const result = change(before);
+  const after = useWalletStore.getState();
+  const write = pendingStoreWrite(storeName);
+  try {
+    if (!write) throw new Error("Wallet write not started");
+    await write;
+  } catch {
+    if (getVaultKey() === session && useWalletStore.getState() === after) {
+      useWalletStore.setState(before);
+      // Finish the rollback before accepting a retry, even when storage is still full.
+      const rollback = pendingStoreWrite(storeName);
+      if (rollback) await Promise.allSettled([rollback]);
+    }
+    throw new Error("Could not save. Check available storage and try again.");
+  }
+  return result;
+}
