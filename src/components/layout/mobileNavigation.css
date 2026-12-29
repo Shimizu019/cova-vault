@@ -1,3 +1,16 @@
+.mobile-toasts {
+  /* Leave the menu and profile buttons accessible on either side. */
+  --header-space: 3.75rem;
+  --toast-gutter: max(var(--header-space), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  top: max(0.5rem, env(safe-area-inset-top, 0px));
+  left: var(--toast-gutter);
+  right: var(--toast-gutter);
+}
+
+@media (min-width: 640px) {
+  .mobile-toasts { --header-space: 4.25rem; }
+}
+
 @media (max-width: 767px) {
   .mobile-shell {
     --nav-width: min(86vw, 420px);
@@ -54,10 +67,6 @@
   .mobile-content {
     padding-bottom: var(--controls-top);
     scroll-padding-bottom: var(--controls-top);
-  }
-
-  .mobile-toasts {
-    bottom: var(--controls-top);
   }
 
   /* Modals are portalled to body. Keep the page's scroll position intact. */
