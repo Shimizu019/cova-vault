@@ -4,10 +4,8 @@ import { Input, Label } from '@components/ui/Input';
 import { useSettingsStore, useUIStore } from '@store';
 import { useNavigate } from 'react-router-dom';
 import { getInitials } from '@lib/utils';
-import { clearVaultPin } from '@lib/auth/vaultPin';
-import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
-import { setMasterPassword } from '@lib/auth/authStorage';
-import { getVaultKey, unlockMethod, reencryptVault, setVaultKey } from '@lib/crypto/vaultStorage';
+import { changeMasterPassword } from '@lib/auth/passwordChange';
+import { validateNewPassword } from '@lib/auth/authStorage';
 
 export function AccountSection({ showPasswordChange = true }: { showPasswordChange?: boolean }) {
   const { user, updateUser } = useSettingsStore();
@@ -66,15 +64,8 @@ export function AccountSection({ showPasswordChange = true }: { showPasswordChan
     if (isSavingPassword) return;
     setPasswordErr(null);
 
-    if (newPassword !== newPassword.trim()) return setPasswordErr('Remove spaces at the start or end.');
-    if (!newPassword) {
-      setPasswordErr('New password is required');
-      return;
-    }
-    if (newPassword.length < 8) {
-      setPasswordErr('Password must be at least 8 characters');
-      return;
-    }
+    const invalid = validateNewPassword(newPassword);
+    if (invalid) return setPasswordErr(invalid);
     if (newPassword !== confirmPassword) {
       setPasswordErr('Passwords do not match');
       return;
@@ -82,17 +73,7 @@ export function AccountSection({ showPasswordChange = true }: { showPasswordChan
 
     setIsSavingPassword(true);
     try {
-      const oldKey = getVaultKey();
-      if (!oldKey || unlockMethod() !== 'password') {
-        addToast('Unlock with your master password first.', 'error');
-        setIsSavingPassword(false);
-        return;
-      }
-      await flushEncryptedPersistence();
-      await clearVaultPin();
-      const newKey = await reencryptVault(oldKey, newPassword);
-      setVaultKey(newKey);
-      await setMasterPassword(newPassword);
+      await changeMasterPassword(newPassword);
       addToast('Master password updated. Please unlock with your new password.', 'success');
       setNewPassword('');
       setConfirmPassword('');
