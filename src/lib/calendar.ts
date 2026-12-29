@@ -28,6 +28,10 @@ export function addMonths(day: Date, amount: number) {
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function hasTimeRange(task: Task): task is Task & { startTime: string; endTime: string } {
+  return validTimeRange(task);
+}
+
+export function validTimeRange(task: Pick<Task, 'startTime' | 'endTime'>) {
   return typeof task.startTime === 'string' && typeof task.endTime === 'string'
     && timePattern.test(task.startTime) && timePattern.test(task.endTime)
     && task.endTime > task.startTime;
