@@ -254,23 +254,19 @@ export function GettingStarted({ onComplete }: GettingStartedProps) {
           </div>
 
           <div className="mt-8 flex items-center gap-3">
-            {stepIndex > 0 ? (
+            {stepIndex > 0 && (
               <Button variant="ghost" onClick={goBack} className="flex-1">
                 Back
               </Button>
-            ) : (
-              <span className="flex-1" aria-hidden="true" />
             )}
 
-            {currentStep === 'notifications' && notificationState !== 'denied' ? (
+            {currentStep === 'notifications' && notificationState !== 'denied' && (
               <Button variant="secondary" onClick={handleSkipNotifications} className="flex-1">
                 Not Now
               </Button>
-            ) : (
-              <span className="flex-1" aria-hidden="true" />
             )}
 
-            <Button variant="primary" size="lg" className="flex-1" onClick={handleNext} disabled={isFinishing}>
+            <Button variant="primary" size="lg" className="flex-1 min-h-12" onClick={handleNext} disabled={isFinishing}>
               {isFinishing ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
