@@ -18,9 +18,34 @@ export const RUNTIME_LICENSES: LicenseEntry[] = [
     "license": "MIT"
   },
   {
+    "name": "@capacitor/filesystem",
+    "version": "8.1.6",
+    "license": "MIT"
+  },
+  {
+    "name": "@capacitor/local-notifications",
+    "version": "8.3.1",
+    "license": "MIT"
+  },
+  {
     "name": "@capacitor/preferences",
     "version": "8.0.1",
     "license": "MIT"
+  },
+  {
+    "name": "@capacitor/splash-screen",
+    "version": "8.0.2",
+    "license": "MIT"
+  },
+  {
+    "name": "@fontsource-variable/inter",
+    "version": "6.0.1",
+    "license": "OFL-1.1"
+  },
+  {
+    "name": "@fontsource-variable/jetbrains-mono",
+    "version": "6.0.1",
+    "license": "OFL-1.1"
   },
   {
     "name": "clsx",
@@ -44,7 +69,7 @@ export const RUNTIME_LICENSES: LicenseEntry[] = [
   },
   {
     "name": "react-router-dom",
-    "version": "7.18.3",
+    "version": "7.18.5",
     "license": "MIT"
   },
   {
@@ -67,7 +92,7 @@ export const TOOLING_LICENSES: LicenseEntry[] = [
   },
   {
     "name": "@capacitor/cli",
-    "version": "8.5.2",
+    "version": "8.7.2",
     "license": "MIT"
   },
   {
@@ -102,12 +127,12 @@ export const TOOLING_LICENSES: LicenseEntry[] = [
   },
   {
     "name": "postcss",
-    "version": "8.5.26",
+    "version": "8.5.35",
     "license": "MIT"
   },
   {
     "name": "sharp",
-    "version": "0.35.4",
+    "version": "0.35.6",
     "license": "Apache-2.0"
   },
   {
@@ -122,7 +147,7 @@ export const TOOLING_LICENSES: LicenseEntry[] = [
   },
   {
     "name": "vite",
-    "version": "8.2.2",
+    "version": "8.4.6",
     "license": "MIT"
   },
   {
