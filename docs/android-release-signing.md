@@ -117,19 +117,10 @@ updates). An explicit `COVA_VERSION_CODE` environment variable or
   and the four `COVA_*` signing variables in the environment; without them a
   release build produces an unsigned APK that cannot be installed.
 
-## Existing installs built before this change
+## Protect existing beta installations
 
-APKs released before this fix were debug-signed with per-run certificates, so the
-key that signed them no longer exists. Those installations cannot be updated in
-place by any newly signed APK; they need a **one-time** manual reinstall:
+The published v0.2.1-beta APK for com.cova.vault has version code 201 and a debug certificate. Its SHA-256 fingerprint is fb4d807d85d70c0381e977f24de53c36b033dfb512e813fb336555a59b49a0c4. Compare the actual installed APK with the candidate before attempting an upgrade. A new release key cannot update this debug build in place.
 
-- If the currently installed APK was built on your own machine, you can keep
-  updating in place by signing with that same debug keystore
-  (`%USERPROFILE%\.android\debug.keystore`, alias `androiddebugkey`,
-  password `android`) via `COVA_KEYSTORE_PATH` / `COVA_KEY_ALIAS` /
-  `COVA_KEY_PASSWORD` / `COVA_KEYSTORE_PASSWORD`.
-- Otherwise uninstall once and install the new release. Export/back up any vault
-  data you need first, because uninstalling removes the local app data.
+**Keep the old installation and its app data intact.** Version 1 backups lack the vault salt. They require the original vault key even with the correct master password. Uninstalling, clearing app storage or changing the original master password can make these backups unusable. A version 2 importer cannot recover a missing salt.
 
-Every release built after this change uses the persistent release certificate, so
-all future updates install in place with local data preserved.
+Before rollout, verify an upgrade or a migration with disposable data on the exact previous build. Check login, credential and wallet records, reminders, PIN behavior and a cold restart. If the original signer is unavailable, keep rollout on hold until a tested migration path exists. Never use a debug keystore for distribution.
