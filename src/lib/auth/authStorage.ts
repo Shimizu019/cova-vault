@@ -2,7 +2,8 @@ import { getStorage } from '../storage/storage';
 
 const storage = getStorage();
 
-const STORAGE_KEY = 'cova:master-password-hash';
+export const VAULT_JOURNAL_KEY = 'cova:password-change';
+export const MASTER_VERIFIER_KEY = 'cova:master-password-hash';
 const LEGACY_FIRST_RUN_KEY = 'cova:master-password-initialized';
 
 async function sha256(input: string): Promise<string> {
@@ -16,7 +17,7 @@ async function sha256(input: string): Promise<string> {
 /** Returns true if the user has already set a real master password
  *  (i.e. they have used CHANGEME and chosen a new one in Settings). */
 export function isInitialized(): boolean {
-   return !!storage.getItem(STORAGE_KEY);
+  return storage.getItem(MASTER_VERIFIER_KEY) !== null;
 }
 
 /** Returns true if the user has not yet set a real master password.
@@ -27,51 +28,64 @@ export function isFirstTime(): boolean {
 
 const FIRST_TIME_PASSWORD = 'CHANGEME';
 
-/** Verify a candidate password against the stored master.
- *  Resolves to `true` if it matches, `false` otherwise.
- *
- *  Rules:
- *    1. On first run (no stored hash), `CHANGEME` is accepted.
- *    2. If the user explicitly chose `CHANGEME` as their real password
- *       in Settings (the stored hash equals sha256('CHANGEME')), that
- *       is their legitimate password and is accepted.
- *    3. Otherwise, the candidate is hashed and compared against the
- *       stored hash. */
-export async function verify(candidate: string): Promise<boolean> {
-  if (!candidate) return false;
+const VERIFIER_PREFIX = 'pbkdf2-sha256:600000:';
 
-  const stored = storage.getItem(STORAGE_KEY);
-
-  // No stored hash → first run. CHANGEME is the only accepted value.
-  if (!stored) {
-    return candidate === FIRST_TIME_PASSWORD;
-  }
-
-  // Stored hash present. Compare against it. If the user happens to have
-  // chosen CHANGEME as their real password, the stored hash is exactly
-  // sha256('CHANGEME'), so the same hash comparison will succeed.
-  const candidateHash = await sha256(candidate);
-  if (candidateHash.length !== stored.length) return false;
-  let diff = 0;
-  for (let i = 0; i < candidateHash.length; i++) {
-    diff |= candidateHash.charCodeAt(i) ^ stored.charCodeAt(i);
-  }
-  return diff === 0;
+function equal(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return difference === 0;
 }
 
-/** Persist a new master password. Overwrites any previous value. */
-export async function setMasterPassword(newPassword: string): Promise<void> {
-  const hash = await sha256(newPassword);
-  await storage.setItem(STORAGE_KEY, hash);
-  // Mark that we've been initialized so the CHANGEME card can hide itself.
-  await storage.setItem(LEGACY_FIRST_RUN_KEY, '1');
+// This salt is independent of the vault's encryption salt. The verifier
+// must never be the encryption key, even when the password is identical.
+async function passwordVerifier(password: string, salt: Uint8Array<ArrayBuffer>) {
+  const material = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']
+  );
+  const bytes = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 }, material, 256
+  );
+  return VERIFIER_PREFIX + btoa(String.fromCharCode(...salt)) + ':' +
+    btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+export function createVerifier(password: string) {
+  return passwordVerifier(password, crypto.getRandomValues(new Uint8Array(16)));
+}
+
+export async function verify(candidate: string): Promise<boolean> {
+  if (!candidate) return false;
+  const stored = storage.getItem(MASTER_VERIFIER_KEY);
+  if (stored === null) return candidate === FIRST_TIME_PASSWORD && !storage.getItem(LEGACY_FIRST_RUN_KEY);
+  if (/^[0-9a-f]{64}$/.test(stored)) {
+    // Upgrade a legacy verifier only after a successful password check.
+    if (!equal(await sha256(candidate), stored)) return false;
+    const upgraded = await createVerifier(candidate);
+    if (storage.getItem(MASTER_VERIFIER_KEY) !== stored) return false;
+    await storage.setItem(MASTER_VERIFIER_KEY, upgraded);
+    return true;
+  }
+  if (!stored.startsWith(VERIFIER_PREFIX)) return false;
+  const encoded = stored.slice(VERIFIER_PREFIX.length).split(':')[0];
+  if (!/^[A-Za-z0-9+/]{22}==$/.test(encoded)) return false;
+  const salt = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+  const result = await passwordVerifier(candidate, salt);
+  return storage.getItem(MASTER_VERIFIER_KEY) === stored && equal(result, stored);
+}
+
+export function validateNewPassword(password: string): string | null {
+  if (password !== password.trim()) return 'Remove spaces at the start or end.';
+  if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (password === FIRST_TIME_PASSWORD) return 'Choose a password different from the setup password.';
+  return null;
 }
 
 /** Forget the master password. Used by the "Forgot password?" flow.
  *  After clearing, the next unlock must use `CHANGEME` (first-run
  *  state is restored). */
 export async function clearMasterPassword(): Promise<void> {
-  await storage.removeItem(STORAGE_KEY);
+  await storage.removeItem(MASTER_VERIFIER_KEY);
   await storage.removeItem(LEGACY_FIRST_RUN_KEY);
 }
 
@@ -79,8 +93,8 @@ export async function clearMasterPassword(): Promise<void> {
  *  Returns an unsubscribe function. */
 export function onMasterPasswordChange(callback: (isFirstTimeNow: boolean) => void): () => void {
   const handler = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) {
-      callback(!e.newValue);
+    if (e.key === MASTER_VERIFIER_KEY || e.key === null || (e.key === VAULT_JOURNAL_KEY && e.newValue)) {
+      callback(isFirstTime());
     }
   };
   window.addEventListener('storage', handler);
