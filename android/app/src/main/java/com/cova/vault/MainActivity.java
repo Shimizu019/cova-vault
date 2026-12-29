@@ -1,23 +1,18 @@
 package com.cova.vault;
 
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.net.Uri;
 import android.os.Bundle;
-import android.provider.OpenableColumns;
-import com.getcapacitor.JSObject;
-import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.CapacitorPlugin;
+import android.view.WindowManager;
 
-import java.io.OutputStream;
+import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Keep vault screens out of screenshots and task-switcher previews in release builds.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        registerPlugin(SensitiveClipboardPlugin.class);
         registerPlugin(BackupPickerPlugin.class);
         registerPlugin(VaultPinPlugin.class);
         registerPlugin(CovaWidgetPlugin.class);
