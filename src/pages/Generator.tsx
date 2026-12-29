@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { CredentialModal } from '@features/credentials/CredentialModal';
+import { useState } from 'react';
 import { KeyRound, Copy, RefreshCw, Plus } from 'lucide-react';
 import { Button } from '@components/ui/Button';
 import { Slider } from '@components/ui/Slider';
@@ -6,10 +7,10 @@ import { usePasswordGenerator } from '@hooks/usePasswordGenerator';
 import { cn } from '@lib/utils';
 
 export function Generator() {
-  const { length, setLength, options, toggle, password, strength, copied, refresh, handleCopy, handleUse } =
+  const { length, setLength, options, toggle, password, strength, copied, refresh, handleCopy } =
     usePasswordGenerator();
 
-  useEffect(() => { refresh(); }, [length, options]); // eslint-disable-line
+  const [creating, setCreating] = useState(false);
 
   return (
     <div className="p-4 sm:p-6 max-w-3xl mx-auto">
@@ -22,14 +23,14 @@ export function Generator() {
       </div>
 
       <div className="card p-6 mb-6">
-        <div className="relative mb-4">
+        <div className="flex items-center gap-2 mb-4 bg-cova-bg rounded-xl border border-cova-border p-2">
           <div
-            className="w-full px-4 py-4 bg-cova-bg rounded-xl border border-cova-border text-center font-mono text-xl font-semibold text-cova-text break-all select-all"
-            role="status" aria-live="polite" aria-label="Generated password"
+            className="min-w-0 flex-1 px-1 py-2 text-center font-mono text-lg font-semibold text-cova-text break-all select-all"
+            role="group" aria-label="Generated password"
           >
             {password}
           </div>
-          <div className="absolute right-2 top-2 flex gap-1">
+          <div className="flex shrink-0 gap-1">
             <button type="button" onClick={handleCopy}
               className={cn('p-2 rounded-lg transition-colors', copied ? 'bg-cova-success text-white' : 'bg-cova-surface border border-cova-border text-cova-textSecondary hover:bg-cova-surfaceHover hover:text-cova-text')}
               aria-label="Copy password">
@@ -61,7 +62,7 @@ export function Generator() {
         <Slider label="Password Length" value={length} min={8} max={64} step={1} onChange={setLength} />
         <div>
           <h3 className="text-xs font-semibold text-cova-textMuted uppercase tracking-wider mb-3">Character Types</h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
             {([
               { key: 'uppercase' as const, label: 'Uppercase (A-Z)' },
               { key: 'lowercase' as const, label: 'Lowercase (a-z)' },
@@ -70,7 +71,7 @@ export function Generator() {
             ]).map(({ key, label }) => (
               <label key={key}
                 className={cn(
-                  'flex items-center gap-3 px-4 py-2.5 rounded-full border transition-colors cursor-pointer',
+                  'flex items-center gap-2 px-3 py-2.5 rounded-full border transition-colors cursor-pointer',
                   options[key]
                     ? 'border-cova-primary bg-cova-primaryLight text-cova-primary'
                     : 'border-cova-border hover:border-cova-primary/50 bg-cova-bg text-cova-text'
@@ -84,9 +85,10 @@ export function Generator() {
         </div>
       </div>
 
-      <Button variant="primary" size="lg" onClick={handleUse} className="w-full">
+      <Button variant="primary" size="lg" onClick={() => setCreating(true)} className="w-full">
         <Plus className="w-4 h-4" /> Use in New Credential
       </Button>
+      <CredentialModal isOpen={creating} onClose={() => setCreating(false)} initialPassword={password} />
     </div>
   );
 }
