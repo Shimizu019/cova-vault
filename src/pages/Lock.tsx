@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound, LayoutGrid, Loader2, LockKeyhole } from 'lucide-react';
 import { useSettingsStore } from '@store';
-import { isFirstTime, verify, clearMasterPassword, onMasterPasswordChange } from '@lib/auth/authStorage';
+import { isFirstTime, verify, clearMasterPassword, onMasterPasswordChange, VAULT_JOURNAL_KEY } from '@lib/auth/authStorage';
 import { clearVaultPin, getPinStatus, unlockWithPin, type PinStatus } from '@lib/auth/vaultPin';
 import { completeUnlock, deriveKey, setVaultKey, getOrCreateVaultSalt, purgeVaultData } from '@lib/crypto/vaultStorage';
-import { flushStorage } from '@lib/storage/storage';
+import { flushStorage, getStorage } from '@lib/storage/storage';
 import { hydrateAllStores, resetVaultPersistence } from '@lib/storage/vaultPersistence';
 import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
-import { startWidgetSync } from '@lib/export/widgetSnapshot';
+import { clearWidgetSnapshot, startWidgetSync } from '@lib/export/widgetSnapshot';
 import { isOnboardingComplete, getOnboardingNotificationOutcome } from '@lib/startup/onboardingState';
 import { PasswordLock } from '@features/lock/PasswordLock';
 import { UnlockEntry } from '@features/lock/UnlockEntry';
@@ -28,7 +28,9 @@ function closeSession() {
 
 export function Lock() {
   const navigate = useNavigate();
-  const requirePassword = useLocation().state?.requirePassword === true;
+  const { state } = useLocation();
+  const requirePassword = state?.requirePassword === true;
+  const restored = state?.restored === true;
   const [firstTime, setFirstTime] = useState(isFirstTime);
   const [status, setStatus] = useState<PinStatus | null>(null);
   const [pin, setPin] = useState(false);
@@ -104,13 +106,20 @@ export function Lock() {
         key = (await deriveKey(entered, await getOrCreateVaultSalt())).key;
       }
       if (!active.current) return;
+      if (getStorage().getItem(VAULT_JOURNAL_KEY) !== null) {
+        setError('Vault update pending. Restart Cova before unlocking.');
+        return;
+      }
       setVaultKey(key);
       // Do not publish a session or write settings before hydration completes.
       const results = await hydrateAllStores();
-      if (!active.current) return;
+      if (!active.current) {
+        closeSession();
+        return;
+      }
       if (results.some((item) => item.status === 'failed')) {
         closeSession();
-        setError('Some vault data could not be read. Open Diagnostics before making changes.');
+        setError('Some vault data could not be read. Restart Cova and try again. Keep your app data intact.');
         return;
       }
       useSettingsStore.getState().updateSettings({
@@ -119,12 +128,12 @@ export function Lock() {
         notificationsRequested: getOnboardingNotificationOutcome() === 'granted',
         storageRequested: true,
       });
-      startWidgetSync();
       completeUnlock(pin ? 'pin' : 'password');
+      startWidgetSync();
       navigate(firstTime || requirePassword ? '/settings#security' : '/dashboard', { replace: true });
     } catch {
       closeSession();
-      setError('Could not open the vault. Try again or check Diagnostics.');
+      setError('Could not open the vault. Restart Cova and try again.');
     } finally {
       if (active.current) setBusy(false);
     }
@@ -136,6 +145,7 @@ export function Lock() {
     )) return;
     setBusy(true);
     try {
+      await clearWidgetSnapshot();
       await clearVaultPin();
       await purgeVaultData();
       await clearMasterPassword();
@@ -143,7 +153,7 @@ export function Lock() {
       // Discard in-memory records from the previous vault after an explicit reset.
       window.location.replace('/lock');
     } catch {
-      setError('Reset did not finish. Restart Cova and check Diagnostics.');
+      setError('Reset did not finish. Restart Cova and try again.');
       setBusy(false);
     }
   }
@@ -160,6 +170,7 @@ export function Lock() {
         password={value}
         firstTime={firstTime}
         isSubmitting={busy}
+        restored={restored}
         visibleError={error}
         handlePasswordChange={edit}
         handleSubmit={submit}
@@ -176,6 +187,7 @@ export function Lock() {
           <h1><img src={logo} alt="Cova Vault" /></h1>
           <p>Coded for privacy. Your credentials remain encrypted, local, and fully under your control.</p>
         </header>
+        {restored && <p role="status" className="text-sm text-cova-success">Backup restored. Unlock to continue.</p>}
         <section className="cova-corner-brackets" aria-label="Vault access">
           <span className="cova-cb-bl" aria-hidden="true" />
           <span className="cova-cb-br" aria-hidden="true" />
@@ -206,9 +218,9 @@ export function Lock() {
       <footer className="cova-mono">
         <LockKeyhole size={14} aria-hidden="true" />
         <span>Vault locked</span>
-        <Link to="/diagnostics" aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>
+        {import.meta.env.DEV && <Link to="/diagnostics" aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault(); }}>
           Diagnostics
-        </Link>
+        </Link>}
       </footer>
     </main>
   );
