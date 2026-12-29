@@ -11,7 +11,12 @@ const bridge = `
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const file = process.env.PERSISTENCE_FILE;
 const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true };
+export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' };
+export const registerPlugin = () => ({
+  async save({ contents }) { return { uri: contents }; },
+  async clear() { return undefined; },
+  async clearSnapshot() { return undefined; },
+});
 export const Preferences = {
   async keys() { return { keys: Object.keys(read()) }; },
   async get({ key }) { return { value: read()[key] ?? null }; },
@@ -41,7 +46,7 @@ const before = mode === 'read' ? readFileSync(process.env.PERSISTENCE_FILE, 'utf
 const results = await persistence.hydrateAllStores();
 assert.ok(results.every(r => r.status !== 'failed'), 'hydration must succeed');
 if (mode === 'seed') {
-  stores.useCredentialStore.getState().addCredential({ name: 'test-credential', username: 'synthetic', password: 'synthetic', tags: [], favorite: true });
+  stores.useCredentialStore.getState().addCredential({ name: 'test-credential', username: 'synthetic', website: '', password: 'synthetic', tags: [], favorite: true });
   stores.useNoteStore.getState().addNote({ title: 'test-note', content: 'synthetic body', favorite: true });
   stores.useWalletStore.getState().setStartingBalance(1234);
   stores.useSavingsStore.getState().addGoal({ id: 'test-goal', name: 'test-savings', target: 5000, current: 100, createdAt: new Date().toISOString() });
@@ -67,6 +72,56 @@ if (mode === 'seed') {
   await storage.flushStorage();
   assert.equal(readFileSync(process.env.PERSISTENCE_FILE, 'utf8'), before, 'hydration must not rewrite saved blobs');
   console.log('PASS: all five stores restored exactly without rewriting blobs');
+}
+// Verify the real export/import path with a new salt and password. Mock only
+// the native file picker, PIN removal and widget cleanup at the bridge.
+if (mode === 'read') {
+  const { MASTER_VERIFIER_KEY, verify, createVerifier } = await import('@lib/auth/authStorage');
+  const { changeMasterPassword } = await import('@lib/auth/passwordChange');
+  const { exportEncryptedBackup, readBackup, decryptBackup } = await import('@lib/crypto/backup');
+  const { getBackupData } = await import('@lib/crypto/backupData');
+  const { restoreBackup } = await import('@lib/crypto/restoreBackup');
+  const { JOURNAL, recoverVaultTransaction } = await import('@lib/storage/vaultTransaction');
+  const adapter = storage.getStorage();
+  const password = 'synthetic-regression-password';
+  const replacement = 'new-regression-password';
+  await adapter.setItem(MASTER_VERIFIER_KEY, await createVerifier(password));
+  crypto.completeUnlock('password');
+  globalThis.window = globalThis.document = new EventTarget();
+  const result = await exportEncryptedBackup(getBackupData());
+  const file = new File([result.location], 'fixture.json');
+  assert.ok(!result.location.includes('test-credential'));
+  const local = await readBackup(file);
+  assert.equal(local.needsPassword, false);
+  assert.equal((await decryptBackup(local, '')).credentials[0].name, 'test-credential');
+  await changeMasterPassword(replacement);
+  assert.equal(await verify(password), false);
+  assert.equal(await verify(replacement), true);
+  const newSalt = await crypto.getOrCreateVaultSalt();
+  assert.notDeepEqual(newSalt, salt);
+  const newKey = (await crypto.deriveKey(replacement, newSalt)).key;
+  crypto.setVaultKey(newKey);
+  const portable = await readBackup(file);
+  assert.equal(portable.needsPassword, true);
+  await assert.rejects(decryptBackup(portable, 'wrong'));
+  const data = await decryptBackup(portable, password);
+  const backupKey = 'cova-credential-store';
+  const good = adapter.getItem(backupKey);
+  await assert.rejects(restoreBackup({ ...data, notes: null }, false));
+  assert.equal(adapter.getItem(backupKey), good);
+  await adapter.setItem(JOURNAL, JSON.stringify({
+    verifier: null, salt: adapter.getItem(crypto.VAULT_SALT_KEY), records: { [backupKey]: good },
+  }));
+  await adapter.setItem(backupKey, 'incomplete');
+  await recoverVaultTransaction();
+  assert.equal(adapter.getItem(backupKey), good);
+  await restoreBackup(data, false);
+  assert.equal(crypto.getVaultKey(), null);
+  assert.equal(adapter.getItem(JOURNAL), null);
+  crypto.setVaultKey(newKey);
+  assert.equal((await crypto.readStoreEnvelope(backupKey)).state.credentials[0].name, 'test-credential');
+  assert.equal(await verify(replacement), true);
+  console.log('PASS: password rotation, portable backup, invalid import and interrupted restore');
 }
 `;
 try {
