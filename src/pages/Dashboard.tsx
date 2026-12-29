@@ -15,8 +15,6 @@ export function Dashboard() {
 
   const openTasks = getOpenTasks();
   const balance = getBalance();
-  const now = new Date();
-  const monthName = now.toLocaleString('default', { month: 'long' });
 
   // Filter activities by type
   const allActivities = activities.slice(0, 10);
@@ -29,7 +27,7 @@ export function Dashboard() {
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-6">
       {/* Greeting */}
       <div>
-        <h1 className="text-2xl font-bold text-cova-text">
+        <h1 className="text-2xl font-bold text-cova-text [overflow-wrap:anywhere]">
           Good to see you, {firstName}.
         </h1>
         <p className="text-sm text-cova-textMuted mt-1">
@@ -64,7 +62,7 @@ export function Dashboard() {
           to="/tasks"
         />
         <MetricCard
-          label={`Wallet (${monthName})`}
+          label="Wallet"
           value={formatPHP(balance)}
           icon={Wallet}
           color="wallet"
