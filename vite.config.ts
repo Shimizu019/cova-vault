@@ -29,13 +29,14 @@ function resolveBuildNumber(): string {
   }
 }
 
+const buildTag = process.env.COVA_RELEASE_TAG ?? process.env.GITHUB_REF_NAME
 const buildInfo = {
   // CI: prefer the release tag (v0.1.8-beta → 0.1.8-beta) since package.json
   // stays at 0.0.0 between releases. Local builds fall back to package.json.
-  version: process.env.GITHUB_REF_NAME?.startsWith('v')
-    ? process.env.GITHUB_REF_NAME.slice(1)
+  version: buildTag?.startsWith('v')
+    ? buildTag.slice(1)
     : (JSON.parse(readFileSync('./package.json', 'utf-8')) as { version?: string }).version ?? '0.0.0',
-  tag: process.env.GITHUB_REF_NAME ?? 'local',
+  tag: buildTag ?? 'local',
   buildNumber: resolveBuildNumber(),
   commitSha: resolveGitCommitSha(),
   buildTime: new Date().toISOString(),
@@ -89,43 +90,23 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-cache',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'gstatic-fonts-cache',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
       },
     }),
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@lib': path.resolve(__dirname, './src/lib'),
-      '@components': path.resolve(__dirname, './src/components'),
-      '@context': path.resolve(__dirname, './src/context'),
-      '@pages': path.resolve(__dirname, './src/pages'),
-      '@modals': path.resolve(__dirname, './src/modals'),
-      '@hooks': path.resolve(__dirname, './src/hooks'),
-      '@features': path.resolve(__dirname, './src/components/features'),
-      '@layout': path.resolve(__dirname, './src/components/layout'),
-      '@routes': path.resolve(__dirname, './src/routes'),
-      '@store': path.resolve(__dirname, './src/lib/store'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@lib': path.resolve(import.meta.dirname, './src/lib'),
+      '@components': path.resolve(import.meta.dirname, './src/components'),
+      '@context': path.resolve(import.meta.dirname, './src/context'),
+      '@pages': path.resolve(import.meta.dirname, './src/pages'),
+      '@modals': path.resolve(import.meta.dirname, './src/modals'),
+      '@hooks': path.resolve(import.meta.dirname, './src/hooks'),
+      '@features': path.resolve(import.meta.dirname, './src/components/features'),
+      '@layout': path.resolve(import.meta.dirname, './src/components/layout'),
+      '@routes': path.resolve(import.meta.dirname, './src/routes'),
+      '@store': path.resolve(import.meta.dirname, './src/lib/store'),
     },
   },
 })
