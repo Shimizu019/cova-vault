@@ -47,6 +47,8 @@ out
 # Android signing material — never commit keys or passwords
 *.keystore
 *.jks
+*.jks.b64
+*.keystore.b64
 *.p12
 *.pfx
 keystore.properties
