@@ -52,9 +52,12 @@ public class BackupPickerPlugin extends Plugin {
             return;
         }
         Uri uri = result.getData().getData();
-        try (OutputStream output = getContext().getContentResolver().openOutputStream(uri)) {
-            if (output == null) throw new IllegalStateException("Could not open selected destination");
-            output.write(pendingContents.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        try {
+            if (uri == null) throw new IllegalStateException("Missing save location");
+            try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IllegalStateException("Could not open selected destination");
+                output.write(pendingContents.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             JSObject response = new JSObject();
             response.put("uri", uri.toString());
             String savedName = null;
@@ -67,7 +70,7 @@ public class BackupPickerPlugin extends Plugin {
             if (savedName != null) response.put("filename", savedName);
             activeCall.resolve(response);
         } catch (Exception error) {
-            activeCall.reject("Could not save backup to the selected location", error);
+            activeCall.reject("Could not save backup to the selected location");
         } finally {
             pendingContents = null;
         }
