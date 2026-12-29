@@ -111,11 +111,19 @@ export interface Budget {
 
 export type WalletType = 'cash' | 'digital' | 'bank' | 'other';
 
+export const walletColors = [
+  'graphite', 'slate', 'pine', 'emerald', 'teal',
+  'ocean', 'indigo', 'violet', 'plum', 'rose',
+  'burgundy', 'ruby', 'copper', 'amber', 'espresso',
+] as const;
+export type WalletColor = typeof walletColors[number];
+
 /** A wallet (Cash, GCash, Maya, etc.) */
 export interface Wallet {
   id: string;
   name: string;
   type: WalletType;
+  cardColor?: WalletColor;
   currency: string; // e.g., 'PHP'
   icon?: string; // lucide-react icon name
   createdAt: string;
