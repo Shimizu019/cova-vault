@@ -26,10 +26,6 @@ const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
     title: 'Backup & Export',
     subtitle: 'Manage your encrypted backups and exports.',
   },
-  diagnostics: {
-    title: 'Diagnostics',
-    subtitle: 'Persistence probe, build identity, and native storage inspection.',
-  },
   notifications: {
     title: 'Notifications',
     subtitle: 'Allow Cova to send notifications on this device.',
@@ -40,12 +36,19 @@ const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
   },
 };
 
+if (import.meta.env.DEV) {
+  SECTION_TITLES.diagnostics = {
+    title: 'Diagnostics',
+    subtitle: 'Persistence probe, build identity, and native storage inspection.',
+  };
+}
+
 export function Settings() {
   const location = useLocation();
   const navigate = useNavigate();
   const activeSection = useMemo(() => {
     const hash = location.hash.replace('#', '');
-    return hash && SECTION_TITLES[hash] ? hash : 'appearance';
+    return Object.prototype.hasOwnProperty.call(SECTION_TITLES, hash) ? hash : 'appearance';
   }, [location.hash]);
 
   // Scroll the active section into view when the hash changes
@@ -87,7 +90,7 @@ export function Settings() {
         {activeSection === 'language' && <LanguageSection />}
         {activeSection === 'security' && <SecuritySection />}
         {activeSection === 'data' && <DataSection />}
-        {activeSection === 'diagnostics' && <DiagnosticsSection />}
+        {import.meta.env.DEV && activeSection === 'diagnostics' && <DiagnosticsSection />}
         {activeSection === 'notifications' && <NotificationsSection />}
         {activeSection === 'widget' && <WidgetSection />}
       </div>
