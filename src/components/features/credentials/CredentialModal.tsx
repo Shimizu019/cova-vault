@@ -8,9 +8,10 @@ interface CredentialModalProps {
   isOpen: boolean;
   onClose: () => void;
   editCredential?: Credential | null;
+  initialPassword?: string;
 }
 
-export function CredentialModal({ isOpen, onClose, editCredential }: CredentialModalProps) {
+export function CredentialModal({ isOpen, onClose, editCredential, initialPassword }: CredentialModalProps) {
   const { addCredential, updateCredential } = useCredentialStore();
   const { addToast } = useUIStore();
 
@@ -40,7 +41,7 @@ export function CredentialModal({ isOpen, onClose, editCredential }: CredentialM
         </>
       }
     >
-      <CredentialForm initial={editCredential} onSubmit={handleSubmit} />
+      <CredentialForm initial={editCredential} initialPassword={initialPassword} onSubmit={handleSubmit} />
     </Modal>
   );
 }
