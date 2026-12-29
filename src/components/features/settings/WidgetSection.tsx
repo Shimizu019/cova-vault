@@ -25,6 +25,7 @@ export function WidgetSection() {
         addToast('Widget turned off. Your data stays in Cova — nothing was deleted.', 'info');
       }
     } catch {
+      updateSettings({ widgetEnabled: settings.widgetEnabled });
       addToast('Could not update the home-screen widget. Try again after unlocking.', 'error');
     } finally {
       setBusy(false);
