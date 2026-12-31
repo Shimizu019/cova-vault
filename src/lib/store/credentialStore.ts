@@ -2,14 +2,17 @@ import { create } from "zustand";
 import type { Credential, Folder } from "../types";
 import { generateId } from "../utils";
 import { useActivityStore } from "./activityStore";
-import { encryptedPersist } from "../crypto/encryptedStorage";
+import { encryptedPersist, isStoreHydrated, pendingStoreWrite } from "../crypto/encryptedStorage";
+import { getVaultKey } from "../crypto/vaultStorage";
+
+const storeName = "cova-credential-store";
 
 interface CredentialState {
   credentials: Credential[];
   folders: Folder[];
 
-  addCredential: (cred: Omit<Credential, "id" | "createdAt" | "updatedAt">) => Credential;
-  updateCredential: (id: string, updates: Partial<Credential>) => void;
+  addCredential: (cred: Omit<Credential, "id" | "createdAt" | "updatedAt">) => Promise<Credential>;
+  updateCredential: (id: string, updates: Partial<Credential>) => Promise<void>;
   deleteCredential: (id: string) => void;
   toggleFavorite: (id: string) => void;
   moveCredentialToFolder: (id: string, folderId: string | undefined) => void;
@@ -32,22 +35,20 @@ export const useCredentialStore = create<CredentialState>()(
       credentials: [],
       folders: [],
 
-      addCredential: (cred) => {
+      addCredential: async (cred) => {
         const now = new Date().toISOString();
         const newCred: Credential = { ...cred, id: generateId(), createdAt: now, updatedAt: now };
-        set((s) => ({ credentials: [newCred, ...s.credentials] }));
+        await saveCredentials([newCred, ...get().credentials]);
         useActivityStore.getState().addActivity({ type: "credentials", title: "Created credential", detail: cred.name });
         return newCred;
       },
 
-      updateCredential: (id, updates) => {
-        set((s) => ({
-          credentials: s.credentials.map((c) =>
-            c.id === id ? { ...c, ...updates, updatedAt: new Date().toISOString() } : c
-          ),
-        }));
-        const cred = get().credentials.find((c) => c.id === id);
-        if (cred) useActivityStore.getState().addActivity({ type: "credentials", title: "Updated credential", detail: cred.name });
+      updateCredential: async (id, updates) => {
+        const original = get().getCredentialById(id);
+        if (!original) throw new Error("Credential no longer exists.");
+        const edited = { ...original, ...updates, id, updatedAt: new Date().toISOString() };
+        await saveCredentials(get().credentials.map(c => c.id === id ? edited : c));
+        useActivityStore.getState().addActivity({ type: "credentials", title: "Updated credential", detail: edited.name });
       },
 
       deleteCredential: (id) => {
@@ -115,7 +116,7 @@ export const useCredentialStore = create<CredentialState>()(
       getAllTags: () => [...new Set(get().credentials.flatMap((c) => c.tags))],
     }),
     {
-      name: "cova-credential-store",
+      name: storeName,
       partialize: (state) => ({
         credentials: state.credentials,
         folders: state.folders,
@@ -123,3 +124,24 @@ export const useCredentialStore = create<CredentialState>()(
     }
   )
 );
+
+async function saveCredentials(credentials: Credential[]): Promise<void> {
+  const session = getVaultKey();
+  if (!session || !isStoreHydrated(storeName)) throw new Error("Vault is not ready.");
+  const before = useCredentialStore.getState().credentials;
+  useCredentialStore.setState({ credentials });
+  try {
+    const write = pendingStoreWrite(storeName);
+    if (!write) throw new Error("Credential write did not start.");
+    await write;
+  } catch (error) {
+    // Undo only this form's change. Never restore records into a new session.
+    if (session === getVaultKey() && useCredentialStore.getState().credentials === credentials) {
+      useCredentialStore.setState({ credentials: before });
+      const rollback = pendingStoreWrite(storeName);
+      if (rollback) await Promise.allSettled([rollback]);
+    }
+    throw error;
+  }
+  if (session !== getVaultKey()) throw new Error("Vault session ended.");
+}
