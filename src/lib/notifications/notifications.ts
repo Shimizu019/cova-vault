@@ -86,7 +86,6 @@ export async function sendNotification(title: string, body: string): Promise<boo
           body,
           smallIcon: 'ic_stat_icon_config_sample',
           iconColor: '#8B5CF6',
-          schedule: { at: new Date(Date.now() + 1000) },
         },
       ],
     });
