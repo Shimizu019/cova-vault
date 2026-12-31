@@ -72,17 +72,25 @@ export interface BackupFile {
 }
 
 export async function readBackup(file: File): Promise<BackupFile> {
-  const payload = JSON.parse(await file.text());
+  return parseBackup(await file.text(), file.name);
+}
+
+export function parseBackup(contents: string, name: string): BackupFile {
+  const payload = JSON.parse(contents);
   if (!payload || payload.encrypted !== true || typeof payload.data !== 'string' ||
       (payload.version !== 1 && payload.version !== 2)) {
     throw new Error('Invalid backup format.');
+  }
+  const sealed = JSON.parse(payload.data);
+  if (!sealed || typeof sealed.iv !== 'string' || !sealed.iv || typeof sealed.data !== 'string' || !sealed.data) {
+    throw new Error('Invalid encrypted payload.');
   }
   const salt = payload.version === 2 ? payload.salt : undefined;
   if (payload.version === 2 && (typeof salt !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(salt))) {
     throw new Error('Invalid backup salt.');
   }
   return {
-    name: file.name,
+    name,
     data: payload.data,
     salt,
     needsPassword: salt !== undefined && salt !== getStorage().getItem(VAULT_SALT_KEY),
