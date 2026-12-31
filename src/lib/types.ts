@@ -194,6 +194,8 @@ export interface Folder {
 // Settings & navigation
 // ============================================================================
 
+export type WidgetView = 'wallet' | 'tracker' | 'tasks' | 'schedule' | 'calendar' | 'overview';
+
 export interface AppSettings {
   theme: Theme;
   accentColor: AccentColor;
@@ -226,6 +228,8 @@ export interface AppSettings {
   notificationsRequested?: boolean;
   storageRequested?: boolean;
   widgetEnabled?: boolean;
+  widgetView?: WidgetView;
+  widgetViews?: Record<string, WidgetView>;
 }
 
 /** One recorded backup export: where the file was saved and when. */
