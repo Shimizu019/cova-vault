@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useReducer, useState, useTransition } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes } from './routes/AppRoutes';
 import { useThemeSync } from './lib/hooks/useThemeSync';
@@ -6,7 +6,9 @@ import { SplashScreen } from './components/ui/SplashScreen';
 import { InitializationScreen } from './components/ui/InitializationScreen';
 import { initializeApp } from '@lib/startup/startup';
 
-type StartupPhase = 'splash' | 'initializing' | 'ready' | 'error';
+type StartupOutcome =
+  | { phase: 'ready'; needsOnboarding: boolean }
+  | { phase: 'error'; message: string };
 
 /**
  * Startup gate (spec sections 2, 3, 7):
@@ -22,50 +24,38 @@ type StartupPhase = 'splash' | 'initializing' | 'ready' | 'error';
  *   against unmount.
  */
 function StartupGate() {
-  const [phase, setPhase] = useState<StartupPhase>('splash');
-  const [needsOnboarding, setNeedsOnboarding] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const cancelledRef = useRef(false);
-
-  const run = useCallback(async () => {
-    cancelledRef.current = false;
-    // Defer state updates out of the effect's synchronous execution path.
-    await Promise.resolve();
-    if (cancelledRef.current) return;
-    setErrorMessage(null);
-    setPhase('initializing');
-    try {
-      const result = await initializeApp();
-      if (cancelledRef.current) return;
-      setNeedsOnboarding(result.needsOnboarding);
-      setPhase('ready');
-    } catch (err) {
-      if (cancelledRef.current) return;
-      setErrorMessage(err instanceof Error ? err.message : 'Unexpected startup error');
-      setPhase('error');
-    }
-  }, []);
+  const [outcome, setOutcome] = useState<StartupOutcome | null>(null);
+  const [initializing, startTransition] = useTransition();
+  const [attempt, retry] = useReducer((value: number) => value + 1, 0);
 
   useEffect(() => {
-    void run();
+    let active = true;
+    startTransition(async () => {
+      try {
+        const { needsOnboarding } = await initializeApp();
+        if (active) setOutcome({ phase: 'ready', needsOnboarding });
+      } catch (err) {
+        if (!active) return;
+        const message = err instanceof Error ? err.message : 'Unexpected startup error';
+        setOutcome({ phase: 'error', message });
+      }
+    });
     return () => {
-      cancelledRef.current = true;
+      active = false;
     };
-  }, [run]);
+  }, [attempt]);
 
-  if (phase === 'splash') {
-    return <SplashScreen />;
+  if (initializing) {
+    return <InitializationScreen loading error={null} onRetry={retry} />;
   }
 
-  if (phase === 'initializing') {
-    return <InitializationScreen loading error={null} onRetry={() => void run()} />;
+  if (!outcome) return <SplashScreen />;
+
+  if (outcome.phase === 'error') {
+    return <InitializationScreen loading={false} error={outcome.message} onRetry={retry} />;
   }
 
-  if (phase === 'error') {
-    return <InitializationScreen loading={false} error={errorMessage} onRetry={() => void run()} />;
-  }
-
-  return <AppRoutes needsOnboarding={needsOnboarding} />;
+  return <AppRoutes needsOnboarding={outcome.needsOnboarding} />;
 }
 
 function AppContent() {
