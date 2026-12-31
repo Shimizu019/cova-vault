@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound, LayoutGrid, Loader2, LockKeyhole } from 'lucide-react';
+import { APP_NAME } from '@lib/appName';
 import { useSettingsStore } from '@store';
 import { isFirstTime, verify, clearMasterPassword, onMasterPasswordChange, VAULT_JOURNAL_KEY } from '@lib/auth/authStorage';
 import { clearVaultPin, getPinStatus, unlockWithPin, type PinStatus } from '@lib/auth/vaultPin';
 import { completeUnlock, deriveKey, setVaultKey, getOrCreateVaultSalt, purgeVaultData } from '@lib/crypto/vaultStorage';
+import { saveFolders } from '@lib/storage/backupSearch';
 import { flushStorage, getStorage } from '@lib/storage/storage';
 import { hydrateAllStores, resetVaultPersistence } from '@lib/storage/vaultPersistence';
 import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
@@ -38,6 +40,7 @@ export function Lock() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const active = useRef(false);
+  const vaultRevision = useRef(0);
 
   useEffect(() => {
     active.current = true;
@@ -59,6 +62,8 @@ export function Lock() {
       if (!cancelled) setBusy(false);
     });
     const unsubscribe = onMasterPasswordChange((initial) => {
+      vaultRevision.current++;
+      closeSession();
       setFirstTime(initial);
       setStatus(null);
       setPin(false);
@@ -79,6 +84,7 @@ export function Lock() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const revision = vaultRevision.current;
     const entered = pin ? value : value.trim();
     if (pin && entered.length !== status?.length) return setError('Enter all PIN digits.');
     if (!entered) return setError('Enter your master password.');
@@ -106,6 +112,7 @@ export function Lock() {
         key = (await deriveKey(entered, await getOrCreateVaultSalt())).key;
       }
       if (!active.current) return;
+      if (revision !== vaultRevision.current) return setError('Vault changed. Unlock again.');
       if (getStorage().getItem(VAULT_JOURNAL_KEY) !== null) {
         setError('Vault update pending. Restart Cova before unlocking.');
         return;
@@ -113,7 +120,7 @@ export function Lock() {
       setVaultKey(key);
       // Do not publish a session or write settings before hydration completes.
       const results = await hydrateAllStores();
-      if (!active.current) {
+      if (!active.current || revision !== vaultRevision.current) {
         closeSession();
         return;
       }
@@ -145,6 +152,7 @@ export function Lock() {
     )) return;
     setBusy(true);
     try {
+      await saveFolders([]);
       await clearWidgetSnapshot();
       await clearVaultPin();
       await purgeVaultData();
@@ -184,7 +192,7 @@ export function Lock() {
     <main className="vault-lock">
       <div className="lock-body">
         <header>
-          <h1><img src={logo} alt="Cova Vault" /></h1>
+          <h1><img src={logo} alt={APP_NAME} /></h1>
           <p>Coded for privacy. Your credentials remain encrypted, local, and fully under your control.</p>
         </header>
         {restored && <p role="status" className="text-sm text-cova-success">Backup restored. Unlock to continue.</p>}
