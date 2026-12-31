@@ -4,34 +4,20 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * Android only installs a new APK over an installed one when ALL THREE match:
- *   1. the same applicationId (`com.cova.vault`),
- *   2. a strictly GREATER versionCode, and
- *   3. the same signing certificate.
+ * Each app keeps its own application ID and signing certificate. Increase
+ * versionCode for every distributed build of that app.
  *
- * The old release workflow fed `github.run_number` into `COVA_VERSION_CODE`,
- * so the version code was arbitrary per workflow run instead of being tied to
- * the released version. This script derives both Android version values from
- * the release tag in one deterministic place, so every release is monotonic:
- *
- *   versionName = tag without the leading "v"   (0.1.9-beta -> "0.1.9-beta")
- *   versionCode = major * 10000 + minor * 100 + patch
- *                  0.1.8-beta -> 108
- *                  0.1.9-beta -> 109
- *                  0.2.0      -> 200
- *
- * The formula needs at most two digits per part, which is plenty for this
- * project and keeps 0.2.0 greater than every 0.1.x release (a bare "patch"
- * numbering scheme would reset to 0 at 0.2.0 and break future updates).
+ * Each numeric version has 1,000 codes. The unnumbered beta comes first,
+ * then beta.1 through beta.998, then stable. The next patch starts a new
+ * block, so the tag order matches the in-app update checker.
  *
  * USAGE
  * -----
- *   node scripts/android-version.mjs --name 0.1.9-beta
- *     versionName=0.1.9-beta
- *     versionCode=109
+ *   node scripts/android-version.mjs --name 0.2.3-beta.1
+ *     versionName=0.2.3-beta.1
+ *     versionCode=203001
  *
- *   node scripts/android-version.mjs --name 0.1.9-beta --format json
- *   node scripts/android-version.mjs --name 0.1.9-beta --code 9   # explicit override
+ *   node scripts/android-version.mjs --name 0.2.3-beta --format json
  *   node scripts/android-version.mjs --self-test
  *
  * The default `keyvalue` output is written straight into $GITHUB_OUTPUT.
@@ -39,24 +25,29 @@
 
 import process from 'node:process';
 
-const NAME_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/;
-const MAX_PART = 99;
+const NAME_PATTERN = /^(0|[1-9]\d?)\.(0|[1-9]\d?)\.(0|[1-9]\d?)(-beta(?:\.([1-9]\d{0,2}))?)?$/;
+const CODES_PER_VERSION = 1000;
+const STABLE_OFFSET = CODES_PER_VERSION - 1;
+const MAX_VERSION_CODE = 2_100_000_000;
 
 const USAGE = [
   'Usage:',
   '  node scripts/android-version.mjs --name <version> [--code <int>] [--format keyvalue|json]',
   '',
   'Examples:',
-  '  node scripts/android-version.mjs --name 0.1.9-beta',
-  '    versionName=0.1.9-beta',
-  '    versionCode=109',
+  '  node scripts/android-version.mjs --name 0.2.3-beta.1',
+  '    versionName=0.2.3-beta.1',
+  '    versionCode=203001',
 ].join('\n');
 
-/** @returns {{major:number,minor:number,patch:number}|null} */
+/** @returns {{major:number,minor:number,patch:number,offset:number}|null} */
 export function parseVersionName(name) {
   const match = NAME_PATTERN.exec(String(name ?? '').trim());
   if (!match) return null;
-  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+  const [, major, minor, patch, beta, number] = match;
+  const offset = beta ? Number(number ?? 0) : STABLE_OFFSET;
+  if (beta && offset >= STABLE_OFFSET) return null;
+  return { major: Number(major), minor: Number(minor), patch: Number(patch), offset };
 }
 
 /**
@@ -66,9 +57,9 @@ export function parseVersionName(name) {
 export function versionCodeFromName(name) {
   const parts = parseVersionName(name);
   if (!parts) return null;
-  const { major, minor, patch } = parts;
-  if (major > MAX_PART || minor > MAX_PART || patch > MAX_PART) return null;
-  return major * 10000 + minor * 100 + patch;
+  const { major, minor, patch, offset } = parts;
+  const code = (major * 10000 + minor * 100 + patch) * CODES_PER_VERSION + offset;
+  return code > 0 ? code : null;
 }
 
 function fail(message) {
@@ -108,13 +99,15 @@ function parseArgs(argv) {
 
 function selfTest() {
   const cases = [
-    ['0.1.0', 100],
-    ['0.1.1', 101],
-    ['0.1.8-beta', 108],
-    ['0.1.9-beta', 109],
-    ['0.2.0', 200],
-    ['1.0.0', 10000],
-    ['1.0.1-beta', 10001],
+    ['0.2.3-beta', 203000],
+    ['0.2.3-beta.1', 203001],
+    ['0.2.3-beta.2', 203002],
+    ['0.2.3-beta.998', 203998],
+    ['0.2.3', 203999],
+    ['0.2.4-beta', 204000],
+    ['0.99.99', 9999999],
+    ['1.0.0-beta', 10000000],
+    ['99.99.99', 999999999],
   ];
 
   let failed = 0;
@@ -132,7 +125,7 @@ function selfTest() {
     if (typeof actual === 'number') previous = actual;
   }
 
-  for (const invalid of ['', 'v0.1.9', '1.2', 'abc', '0.1.9.4', '1.200.0']) {
+  for (const invalid of ['', 'v0.1.9', '1.2', 'abc', '0.1.9.4', '1.200.0', '1.0.0-beta.0', '1.0.0-beta.999']) {
     if (versionCodeFromName(invalid) !== null) {
       console.error(`[android-version] self-test FAIL: "${invalid}" should be rejected`);
       failed += 1;
@@ -157,13 +150,9 @@ function main() {
   if (!args.name) fail('--name is required (for example: --name 0.1.9-beta)');
 
   const versionName = args.name.trim();
-  if (!parseVersionName(versionName)) {
-    fail(`"${versionName}" is not a supported version name. Expected MAJOR.MINOR.PATCH with an optional suffix, e.g. 0.1.9-beta.`);
-  }
-
   const derived = versionCodeFromName(versionName);
   if (derived === null) {
-    fail(`Cannot derive versionCode from "${versionName}" (each part must be 0-${MAX_PART}).`);
+    fail(`Unsupported version "${versionName}". Use MAJOR.MINOR.PATCH (each 0-99), optionally followed by -beta or -beta.1 through -beta.${STABLE_OFFSET - 1}. Omit leading zeros.`);
   }
 
   let versionCode = derived;
@@ -172,8 +161,8 @@ function main() {
     if (!/^\d+$/.test(explicit)) fail(`--code must be a positive integer, got "${explicit}".`);
     versionCode = Number(explicit);
   }
-  if (!Number.isInteger(versionCode) || versionCode < 1) {
-    fail(`versionCode must be an integer >= 1, got "${versionCode}".`);
+  if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > MAX_VERSION_CODE) {
+    fail(`versionCode must be an integer from 1 to ${MAX_VERSION_CODE}, got "${versionCode}".`);
   }
 
   if (args.format === 'json') {
