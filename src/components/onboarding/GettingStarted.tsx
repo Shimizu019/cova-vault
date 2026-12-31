@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, Bell, FolderOpen, ArrowRight, CheckCircle, Loader2, XCircle, AlertTriangle } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
+import { APP_NAME } from '@lib/appName';
 import { Button } from '@components/ui/Button';
 import {
   getNotificationPermission,
@@ -32,7 +33,7 @@ const STEP_MESSAGES: Record<Step, { title: string; description: string }> = {
   },
   notifications: {
     title: 'Never miss what matters.',
-    description: 'Get helpful reminders and important updates from Cova Vault.',
+    description: `Get helpful reminders and important updates from ${APP_NAME}.`,
   },
   storage: {
     title: 'Your backups. Your choice.',
@@ -161,7 +162,7 @@ export function GettingStarted({ onComplete }: GettingStartedProps) {
             </div>
             {currentStep === 'welcome' && (
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-cova-primary">
-                Welcome to Cova Vault
+                Welcome to {APP_NAME}
               </p>
             )}
             <h1 className="text-[28px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">{STEP_MESSAGES[currentStep].title}</h1>
