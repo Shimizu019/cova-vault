@@ -12,6 +12,7 @@ import { cn } from '@lib/utils';
 import { Avatar } from '@components/ui/Badge';
 import { useSettingsStore } from '@store';
 import { useAutoLock } from '@hooks/useAutoLock';
+import { useWidgetNavigation } from '@hooks/useWidgetNavigation';
 import { setVaultKey } from '@lib/crypto/vaultStorage';
 import { resetVaultPersistence } from '@lib/storage/vaultPersistence';
 
@@ -28,6 +29,7 @@ export function AppShell() {
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
   useAutoLock();
+  useWidgetNavigation();
 
   function lockVault() {
     setVaultKey(null);
