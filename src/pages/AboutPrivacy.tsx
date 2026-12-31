@@ -63,10 +63,11 @@ export function AboutPrivacy() {
             may retain copies.
           </p>
           <p>
-            If you enable the Android widget, it saves a separate summary in app
-            preferences. Your balance, task count, next task title, and savings
-            progress remain visible on the home screen while the vault is locked.
-            Turn off the widget in Settings to clear this summary.
+            Android widgets are optional. Cova encrypts a separate copy of the selected
+            details on this device. Your launcher can display those details while the
+            vault is locked, including wallet names, your display name, balances, spending,
+            task and reminder titles, dates or savings progress. Anyone using the home
+            screen can reveal hidden balances. Turn widgets off in Settings to clear this copy.
           </p>
         </PolicySection>
 
