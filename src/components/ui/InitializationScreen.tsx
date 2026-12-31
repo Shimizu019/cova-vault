@@ -1,5 +1,6 @@
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 import { cn } from '@lib/utils';
+import { APP_NAME } from '@lib/appName';
 import { Button } from '@components/ui/Button';
 import CovaLogo from '@/assets/image/CovaLogo.png';
 
@@ -26,7 +27,7 @@ export function InitializationScreen({ loading, error, onRetry, leaving }: Initi
         leaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
       )}
       role="status"
-      aria-label={error ? 'Cova Vault could not start' : 'Preparing Cova Vault'}
+      aria-label={error ? `${APP_NAME} could not start` : `Preparing ${APP_NAME}`}
     >
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <div className="absolute left-1/2 top-[24%] h-64 w-64 -translate-x-1/2 rounded-full bg-cova-primary/20 blur-[100px]" />
@@ -44,7 +45,7 @@ export function InitializationScreen({ loading, error, onRetry, leaving }: Initi
             <div className="mt-8 flex h-12 w-12 items-center justify-center rounded-full bg-cova-dangerLight">
               <AlertTriangle className="h-6 w-6 text-cova-danger" aria-hidden="true" />
             </div>
-            <h1 className="mt-4 text-xl font-bold text-white">Cova Vault couldn’t start</h1>
+            <h1 className="mt-4 text-xl font-bold text-white">{APP_NAME} couldn’t start</h1>
             <p className="mt-2 text-sm leading-relaxed text-cova-textMuted">
               Something went wrong while preparing your vault on this device. Your saved
               data is untouched — try again.
