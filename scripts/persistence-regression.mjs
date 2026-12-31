@@ -12,9 +12,24 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const file = process.env.PERSISTENCE_FILE;
 const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' };
-export const registerPlugin = () => ({
+export const registerPlugin = (name) => ({
+  async commit({ changes }) {
+    if (globalThis.failCommit) throw new Error('Simulated device write failure');
+    const data = read();
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete data[key];
+      else data[key] = value;
+    }
+    const serialized = JSON.stringify(data);
+    if (serialized.length > (globalThis.storageLimit ?? Infinity)) throw new Error('Simulated full storage');
+    writeFileSync(file, serialized);
+    // The native disk write can finish before its result reaches the WebView.
+    if (Object.keys(changes).length > 1) await globalThis.duringBatch?.();
+  },
   async save({ contents }) { return { uri: contents }; },
-  async clear() { return undefined; },
+  async clear() {
+    if (name === 'VaultPin') globalThis.pinClears++;
+  },
   async clearSnapshot() { return undefined; },
 });
 export const Preferences = {
@@ -45,8 +60,67 @@ crypto.setVaultKey(key);
 const before = mode === 'read' ? readFileSync(process.env.PERSISTENCE_FILE, 'utf8') : null;
 const results = await persistence.hydrateAllStores();
 assert.ok(results.every(r => r.status !== 'failed'), 'hydration must succeed');
-if (mode === 'seed') {
-  stores.useCredentialStore.getState().addCredential({ name: 'test-credential', username: 'synthetic', website: '', password: 'synthetic', tags: [], favorite: true });
+if (mode === 'widgets') {
+  process.env.TZ = 'Asia/Manila';
+  const { getWidgetSnapshot, defaultWidgetView } = await import('@lib/export/widgetSnapshot');
+  const { updateSettings } = stores.useSettingsStore.getState();
+  const wallet = stores.useWalletStore.getState();
+  const tasks = stores.useTaskStore.getState();
+  const now = new Date(2026, 11, 30, 12);
+  const date = '2026-12-30';
+  assert.equal(defaultWidgetView({ widgetEnabled: true }), 'overview');
+  assert.equal(defaultWidgetView({ widgetEnabled: false }), 'wallet');
+  assert.equal(getWidgetSnapshot([], now), null);
+  assert.deepEqual(getWidgetSnapshot([5], now).wallet.cards, []);
+  const bank = wallet.addWallet('Everyday', 'bank', 15630.71, 'graphite');
+  const digital = wallet.addWallet('Travel', 'digital', 1600, 'indigo');
+  wallet.transferMoney(bank.id, digital.id, 100, 'private transfer');
+  wallet.addTrackerExpense({ walletId: bank.id, date, time: '10:00', category: 'Other', amount: 52.45, description: 'private expense' });
+  tasks.addTask({ title: 'Appointment', description: 'private details', status: 'todo', priority: 'medium',
+    dueDate: '2026-12-31', startTime: '10:00', endTime: '11:00' });
+  tasks.addTask({ title: 'Complete', status: 'done', priority: 'medium', dueDate: '2026-12-31' });
+  await tasks.saveReminder({ title: 'Anniversary', date: '2026-12-30' });
+  updateSettings({ widgetEnabled: true, widgetView: 'wallet', widgetViews: { 6: 'tracker', 7: 'tasks', 8: 'schedule', 9: 'calendar' } });
+  const cards = getWidgetSnapshot([5, 6], now);
+  assert.equal(getWidgetSnapshot([], now), null, 'No widget data after the final instance is removed');
+  assert.deepEqual(cards.wallet.cards.map(c => [c.name, c.amount, c.color]), [
+    ['Everyday', '₱15,530.71', 'graphite'], ['Travel', '₱1,700.00', 'indigo'],
+  ]);
+  assert.equal(cards.tracker.day, '₱52.45');
+  assert.equal(cards.tracker.month, '₱52.45');
+  assert.doesNotMatch(JSON.stringify(cards), /private|Appointment|Anniversary|savingsLabel/);
+  const agenda = getWidgetSnapshot([7, 8], now);
+  assert.deepEqual(agenda.tasks.rows, [{ title: 'Appointment', date: '2026-12-31' }]);
+  assert.deepEqual(agenda.schedule.rows.map(r => r.title), ['Anniversary', 'Appointment']);
+  const month = getWidgetSnapshot([9], now);
+  assert.deepEqual(month.calendar.dates.sort(), ['2026-12-30', '2026-12-31']);
+  assert.doesNotMatch(JSON.stringify(month), /private|Everyday|Travel|Appointment|Anniversary|₱/);
+  wallet.addTrackerExpense({ walletId: bank.id, date: '2027-01-01', time: '01:00',
+    category: 'Food', amount: 15.25, description: 'January expense' });
+  // 2 AM in Manila on January 1 is still December 31 in UTC.
+  const january = getWidgetSnapshot([6, 9], new Date('2026-12-31T18:00:00Z'));
+  assert.equal(january.today, '2027-01-01');
+  assert.deepEqual(january.tracker, { date: january.today, day: '₱15.25', month: '₱15.25' });
+  assert.deepEqual(january.calendar.dates, []);
+  console.log('PASS: calendar and tracker use the same local day and month');
+  await flushEncryptedPersistence();
+  await storage.flushStorage();
+  console.log('PASS: widget projections, transfers, per-instance selection and data minimization');
+} else if (mode === 'seed') {
+  const credentials = stores.useCredentialStore.getState();
+  const draft = { name: 'test-credential', username: 'synthetic', website: '', password: 'synthetic', tags: [], favorite: true };
+  globalThis.failCommit = true;
+  await assert.rejects(credentials.addCredential(draft));
+  assert.equal(stores.useCredentialStore.getState().credentials.length, 0);
+  assert.equal(stores.useActivityStore.getState().activities.length, 0);
+  globalThis.failCommit = false;
+  const saved = await credentials.addCredential(draft);
+  await flushEncryptedPersistence();
+  globalThis.failCommit = true;
+  await assert.rejects(credentials.updateCredential(saved.id, { name: 'failed edit' }));
+  assert.equal(credentials.getCredentialById(saved.id).name, draft.name);
+  globalThis.failCommit = false;
+  console.log('PASS: failed create and edit roll back, retry saves once');
   stores.useNoteStore.getState().addNote({ title: 'test-note', content: 'synthetic body', favorite: true });
   stores.useWalletStore.getState().setStartingBalance(1234);
   stores.useSavingsStore.getState().addGoal({ id: 'test-goal', name: 'test-savings', target: 5000, current: 100, createdAt: new Date().toISOString() });
@@ -88,13 +162,68 @@ if (mode === 'read') {
   await adapter.setItem(MASTER_VERIFIER_KEY, await createVerifier(password));
   crypto.completeUnlock('password');
   globalThis.window = globalThis.document = new EventTarget();
+  stores.useSettingsStore.getState().updateSettings({
+    lastBackupFilename: 'private-history.json', lastBackupLocation: 'private-history-path',
+    backupHistory: [{ filename: 'private-history.json', location: 'private-history-path' }],
+  });
+  assert.doesNotMatch(JSON.stringify(getBackupData().settings), /private-history/);
   const result = await exportEncryptedBackup(getBackupData());
   const file = new File([result.location], 'fixture.json');
   assert.ok(!result.location.includes('test-credential'));
   const local = await readBackup(file);
   assert.equal(local.needsPassword, false);
   assert.equal((await decryptBackup(local, '')).credentials[0].name, 'test-credential');
-  await changeMasterPassword(replacement);
+  // The search and manual restore paths share the encrypted backup reader.
+  // A file name alone must never qualify an unrelated JSON file for restore.
+  const envelope = JSON.parse(result.location);
+  const candidate = value => new File([JSON.stringify(value)], 'renamed.JSON');
+  const legacy = await readBackup(candidate({ version: 1, encrypted: true, data: envelope.data }));
+  assert.equal(legacy.salt, undefined);
+  assert.equal((await decryptBackup(legacy, '')).credentials[0].name, 'test-credential');
+  await assert.rejects(readBackup(candidate({ ...envelope, data: '{}' })));
+  await assert.rejects(readBackup(candidate({ ...envelope, data: JSON.stringify({ iv: '', data: '' }) })));
+  await assert.rejects(readBackup(candidate({ ...envelope, salt: 'invalid' })));
+  await assert.rejects(readBackup(candidate({ ...envelope, encrypted: false })));
+  await assert.rejects(readBackup(candidate({ ...envelope, version: 3 })));
+  console.log('PASS: encrypted backup detection and malformed file rejection');
+  const { browserFolder, searchBrowserFiles, openMatch } = await import('@lib/storage/backupSearch');
+  const selections = [];
+  for (let i = 0; i < 2; i++) {
+    const copy = new File([file], 'same.json');
+    Object.defineProperty(copy, 'webkitRelativePath', { value: 'Backups/December/same.json' });
+    selections.push(browserFolder([copy], selections));
+  }
+  assert.notEqual(selections[0].id, selections[1].id);
+  const matches = await searchBrowserFiles(selections, new AbortController().signal, () => {});
+  assert.equal(matches.scanned, 2);
+  assert.deepEqual(matches.files.map(match => match.folder), ['Backups / December', 'Backups (2) / December']);
+  for (const [index, match] of matches.files.entries()) {
+    assert.equal(match.file, selections[index].files[0]);
+    assert.equal((await openMatch('test-search', match)).data, local.data);
+  }
+  console.log('PASS: same-name browser folders keep independent files, labels and search counts');
+  const originalBlob = adapter.getItem('cova-credential-store');
+  globalThis.pinClears = 0;
+  await assert.rejects(changeMasterPassword(replacement, ''));
+  await assert.rejects(changeMasterPassword(replacement, 'wrong'));
+  assert.equal(adapter.getItem('cova-credential-store'), originalBlob);
+  globalThis.failCommit = true;
+  await assert.rejects(changeMasterPassword(replacement, password));
+  globalThis.failCommit = false;
+  assert.equal(await verify(password), true);
+  assert.equal(adapter.getItem('cova-credential-store'), originalBlob);
+  assert.equal(adapter.getItem(JOURNAL), null);
+  assert.equal(globalThis.pinClears, 0, 'failed password changes keep the current PIN');
+  let checkedOverlap = false;
+  globalThis.duringBatch = async () => {
+    assert.equal(globalThis.pinClears, 0, 'wait for the device to accept the password change');
+    await assert.rejects(crypto.vaultStorage.setItem('cova-credential-store', 'stale'));
+    checkedOverlap = true;
+  };
+  await changeMasterPassword(replacement, password);
+  assert.equal(globalThis.pinClears, 1);
+  assert.ok(checkedOverlap, 'checked a save while the password change was committing');
+  console.log('PASS: password change requires current password and a successful commit');
   assert.equal(await verify(password), false);
   assert.equal(await verify(replacement), true);
   const newSalt = await crypto.getOrCreateVaultSalt();
@@ -109,19 +238,79 @@ if (mode === 'read') {
   const good = adapter.getItem(backupKey);
   await assert.rejects(restoreBackup({ ...data, notes: null }, false));
   assert.equal(adapter.getItem(backupKey), good);
+  // Simulate an interrupted legacy restore at quota. Shrink notes before
+  // growing credentials, or even a restart cannot finish the rollback.
+  const noteKey = 'cova-note-store';
+  const notes = adapter.getItem(noteKey);
   await adapter.setItem(JOURNAL, JSON.stringify({
-    verifier: null, salt: adapter.getItem(crypto.VAULT_SALT_KEY), records: { [backupKey]: good },
+    verifier: null, salt: adapter.getItem(crypto.VAULT_SALT_KEY), records: { [backupKey]: good, [noteKey]: notes },
   }));
   await adapter.setItem(backupKey, 'incomplete');
+  await adapter.setItem(noteKey, notes + good);
+  globalThis.storageLimit = readFileSync(process.env.PERSISTENCE_FILE, 'utf8').length;
   await recoverVaultTransaction();
+  delete globalThis.storageLimit;
   assert.equal(adapter.getItem(backupKey), good);
+  assert.equal(adapter.getItem(noteKey), notes);
+  const revision = adapter.getItem(crypto.VAULT_REVISION_KEY);
+  globalThis.failCommit = true;
+  await assert.rejects(restoreBackup(data, false));
+  globalThis.failCommit = false;
+  assert.equal(adapter.getItem(backupKey), good);
+  assert.equal(adapter.getItem(crypto.VAULT_REVISION_KEY), revision);
+  checkedOverlap = false;
+  globalThis.pinClears = 0;
+  // A second module instance has its own unlock state but shares the storage
+  // adapter, like two tabs. Pause its first save until the restore finishes.
+  const otherTab = await import(import.meta.resolve('@lib/crypto/vaultStorage') + '?other-tab');
+  otherTab.setVaultKey(newKey);
+  const delayed = Promise.withResolvers();
+  const subtle = globalThis.crypto.subtle;
+  const encrypt = subtle.encrypt;
+  subtle.encrypt = async (...args) => {
+    const result = await encrypt.apply(subtle, args);
+    await delayed.promise;
+    return result;
+  };
+  const pendingSave = otherTab.vaultStorage.setItem(backupKey, 'stale');
+  subtle.encrypt = encrypt;
   await restoreBackup(data, false);
+  const restored = adapter.getItem(backupKey);
+  // Newly started operations must fail even before the other tab locks.
+  await assert.rejects(otherTab.vaultStorage.setItem(backupKey, 'stale'));
+  await assert.rejects(otherTab.vaultStorage.removeItem(backupKey));
+  otherTab.setVaultKey(null);
+  delayed.resolve();
+  await assert.rejects(pendingSave, /Vault changed/);
+  assert.equal(adapter.getItem(backupKey), restored);
+  assert.ok(checkedOverlap, 'checked a save while restore was committing');
+  delete globalThis.duringBatch;
+  assert.equal(globalThis.pinClears, 0, 'restores preserve the PIN');
+  const restoredRevision = adapter.getItem(crypto.VAULT_REVISION_KEY);
+  assert.ok(restoredRevision && restoredRevision !== revision);
+  console.log('PASS: saves cannot overwrite a password change or restore in progress');
   assert.equal(crypto.getVaultKey(), null);
   assert.equal(adapter.getItem(JOURNAL), null);
   crypto.setVaultKey(newKey);
   assert.equal((await crypto.readStoreEnvelope(backupKey)).state.credentials[0].name, 'test-credential');
   assert.equal(await verify(replacement), true);
   console.log('PASS: password rotation, portable backup, invalid import and interrupted restore');
+  // A crash after the final write but before journal cleanup must keep the restore.
+  await adapter.setItem(JOURNAL, JSON.stringify({
+    verifier: null, revision: restoredRevision, salt: adapter.getItem(crypto.VAULT_SALT_KEY),
+    records: { [backupKey]: good },
+  }));
+  await recoverVaultTransaction();
+  assert.equal(adapter.getItem(JOURNAL), null);
+  assert.equal(adapter.getItem(backupKey), restored);
+  await crypto.vaultStorage.setItem(backupKey, await crypto.decryptPayload(restored));
+  assert.equal((await crypto.readStoreEnvelope(backupKey)).state.credentials[0].name, 'test-credential');
+  console.log('PASS: restore survives interrupted cleanup and blocks old sessions until unlock');
+  await crypto.purgeVaultData();
+  assert.equal(adapter.getItem(crypto.VAULT_REVISION_KEY), null);
+  await assert.rejects(crypto.vaultStorage.setItem(backupKey, 'stale'));
+  assert.equal(adapter.getItem(backupKey), null);
+  console.log('PASS: stale sessions cannot recreate deleted records');
 }
 `;
 try {
@@ -158,16 +347,16 @@ registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (url.startsWith('file:') && url.endsWith('.ts')) {
+    if (url.startsWith('file:') && fileURLToPath(url).endsWith('.ts')) {
       return { format: 'module', source: stripTypeScriptTypes(readFileSync(fileURLToPath(url), 'utf8')), shortCircuit: true };
     }
     return nextLoad(url, context);
   }
 });
 `);
-  for (const phase of ['seed', 'read']) {
+  for (const phase of ['seed', 'read', 'widgets']) {
     const result = spawnSync(process.execPath, ['--import', pathToFileURL(hooks).href, entry, phase], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, PERSISTENCE_FILE: join(temp, 'storage.json'), EXPECTED_FILE: join(temp, 'expected.json') }
+      cwd: root, encoding: 'utf8', env: { ...process.env, PERSISTENCE_FILE: join(temp, phase === 'widgets' ? 'widgets.json' : 'storage.json'), EXPECTED_FILE: join(temp, 'expected.json') }
     });
     if (result.status !== 0) throw Error(result.stderr || result.error?.message || result.stdout);
     console.log(result.stdout.split('\n').filter(line => line.startsWith('PASS:')).join('\n'));
