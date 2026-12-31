@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronDown, ChevronRight, Pencil, Plus, ReceiptText, Trash2, Wallet as WalletIcon, WalletCards as WalletsIcon,
 } from 'lucide-react';
@@ -19,10 +19,15 @@ import '@features/wallet/wallet.css';
 type Dialog = 'add' | 'manage' | 'options' | 'edit' | 'delete' | WalletRecord['type'];
 
 export function Wallet({ history = false }: { history?: boolean }) {
+  const { state, key } = useLocation();
+  return <WalletScreen key={key} history={history} initialId={state?.widgetWalletId ?? ''} />;
+}
+
+function WalletScreen({ history, initialId }: { history: boolean; initialId: string }) {
   const navigate = useNavigate();
   const wallets = useWalletStore(s => s.wallets);
   const records = useWalletStore(s => s.records);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialId);
   const [hidden, setHidden] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(useQuickAdd() ? 'add' : null);
   const byId = useMemo(() => new Map(wallets.map(wallet => [wallet.id, wallet])), [wallets]);
