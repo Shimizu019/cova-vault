@@ -12,66 +12,226 @@
 }
 
 @media (max-width: 767px) {
+
   .mobile-shell {
-    --nav-width: min(86vw, 420px);
-    --nav-inset: calc(16px + env(safe-area-inset-bottom));
-    --control-size: 52px;
-    --nav-padding: 6px;
-    --nav-height: calc(var(--control-size) + 2 * (var(--nav-padding) + 1px));
-    --add-bottom: calc(var(--nav-inset) + var(--nav-height) + 12px);
-    --controls-top: var(--add-bottom);
+    --dock-edge: max(14px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --dock-width: min(422px, calc(100vw - var(--dock-edge) * 2));
+    --dock-bottom: calc(15px + env(safe-area-inset-bottom, 0px));
+    --dock-height: max(66px, calc(51px + 1rem));
+    --dock-pad: clamp(8px, 3.4vw, 16px);
+    --fab-size: 52px;
+    --fab-gap: 16px;
+    --dock-fg: #abb2c3;
+    --dock-orb: var(--cova-primary-light);
+    --dock-rim: #6345b6;
+    --dock-shadow: #0008;
+    --dock-icon: #f6f2ff;
+    --dock-focus: #bb9aff;
+    --clear: calc(var(--dock-height) + var(--dock-bottom) + 43px);
+  }
+
+  [data-theme=light] .mobile-shell {
+    --dock-fg: #555e72;
+    --dock-rim: #bda5fc;
+    --dock-icon: #6124cc;
+    --dock-shadow: #27325127;
+    --dock-focus: #6324d4;
   }
 
   .mobile-shell:has(.mobile-add) {
-    --controls-top: calc(var(--add-bottom) + var(--control-size) + 12px);
+    --clear: calc(var(--dock-height) + var(--dock-bottom) + var(--fab-size) + var(--fab-gap) + 18px);
   }
+  .mobile-content { padding-bottom: var(--clear); scroll-padding-bottom: var(--clear); }
 
   .mobile-nav {
-    position: fixed;
     z-index: 20;
-    inset-inline: 0;
-    bottom: var(--nav-inset);
-    width: var(--nav-width);
-    padding: var(--nav-padding);
+    bottom: var(--dock-bottom);
+    height: var(--dock-height);
+    width: var(--dock-width);
+    padding: 0 var(--dock-pad);
+    isolation: isolate;
+    pointer-events: none;
+    user-select: none;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-inline: auto;
+    display: grid;
+    position: fixed;
+    left: 0;
+    right: 0;
   }
 
-  .mobile-nav a,
-  .mobile-add {
-    height: var(--control-size);
+  .mobile-nav:before {
+    content: "";
+    pointer-events: none;
+    z-index: -1;
+    width: min(100vw, 480px);
+    top: -60px;
+    left: 50%;
+    bottom: calc(0px - var(--dock-bottom));
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--cova-bg) 10%, transparent) 12%, color-mix(in srgb, var(--cova-bg) 79%, transparent) 42%, color-mix(in srgb, var(--cova-bg) 55%, transparent) 100%);
+    position: absolute;
+    transform: translate(-50%);
   }
 
-  .mobile-add {
-    width: var(--control-size);
-    right: calc((100vw - var(--nav-width)) / 2);
-    bottom: var(--add-bottom);
+  .nav-surface {
+    fill: var(--cova-surface);
+    stroke: var(--cova-border-strong);
+    stroke-width: 1.2px;
+    filter: drop-shadow(0 6px 10px var(--dock-shadow));
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
   }
 
-  /* On short, wide screens, keep both controls in one centered row. */
-  @media (min-width: 480px) and (max-height: 480px) {
-    .mobile-shell:has(.mobile-add) {
-      --controls-top: var(--add-bottom);
-      --add-space: calc(var(--control-size) + 12px);
-    }
+  .nav-button {
+    appearance: none;
+    min-width: 0;
+    color: var(--dock-fg);
+    pointer-events: auto;
+    touch-action: manipulation;
+    cursor: pointer;
+    background: 0 0;
+    border: 0;
+    border-radius: 15px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 5px;
+    padding: 0 0 10px;
+    transition: color .18s;
+    display: flex;
+    position: relative;
+  }
+  .nav-button[data-raised=true] { color: var(--cova-text); }
 
-    .mobile-shell:has(.mobile-add) .mobile-nav {
-      inset-inline-end: var(--add-space);
-      width: calc(var(--nav-width) - var(--add-space));
-    }
+  .nav-button[data-raised=true]:before {
+    content: "";
+    border-radius: 999px;
+    height: 55px;
+    position: absolute;
+    top: -29px;
+    left: 0;
+    right: 0;
+  }
+  .nav-base { place-items: center; height: 24px; display: grid; }
+  .nav-base svg { transition: transform .15s; }
 
-    .mobile-add {
-      bottom: calc(var(--nav-inset) + (var(--nav-height) - var(--control-size)) / 2);
-    }
+  .nav-label {
+    letter-spacing: -.12px;
+    font-size: clamp(10.75px, .78rem, 13px);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+  .nav-button[data-raised=true] .nav-label { font-weight: 670; }
+  .nav-label { position: relative; }
+
+  .nav-label .nav-name {
+    white-space: nowrap;
+    opacity: 0;
+    position: absolute;
+    inset: 0 auto auto 50%;
+    transform: translate(-50%);
+  }
+  .nav-button[data-raised=true] .nav-name { opacity: var(--name, 0); }
+  .nav-button[data-raised=true] .nav-action { opacity: calc(1 - var(--name, 0)); }
+  .nav-button:active .nav-base svg { transform: scale(.82)translateY(2px); }
+
+  .nav-orb {
+    opacity: 0;
+    will-change: transform;
+    pointer-events: none;
+    color: var(--dock-icon);
+    background: var(--dock-orb);
+    box-shadow: inset 0 0 0 1.15px var(--dock-rim), 0 3px 9px #0002;
+    border-radius: 50%;
+    place-items: center;
+    display: grid;
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+  }
+  .nav-orb svg { fill: color-mix(in srgb, var(--dock-icon) 12%, transparent); grid-area: 1/1; }
+
+  .nav-orb svg:first-child {
+    opacity: clamp(0, calc(1 - var(--lift, 0) * 1.65), 1);
+    transform: translateY(calc(var(--lift, 0) * -30px)) scale(calc(1 - var(--lift, 0) * .25));
   }
 
-  /* Let content scroll behind the controls and bring the last row fully above them. */
-  .mobile-content {
-    padding-bottom: var(--controls-top);
-    scroll-padding-bottom: var(--controls-top);
+  .nav-orb svg:nth-child(2) {
+    opacity: clamp(0, calc(var(--lift, 0) * 1.65 - .65), 1);
+    transform: translateY(calc(30px - var(--lift, 0) * 30px)) scale(calc(.75 + var(--lift, 0) * .25));
   }
 
-  /* Modals are portalled to body. Keep the page's scroll position intact. */
-  body:has(> .modal-overlay) :is(.mobile-nav, .mobile-add),
-  .mobile-shell main[inert] :is(.mobile-nav, .mobile-add) {
+  .mobile-nav:has([data-raised=true]:active) .nav-orb svg:first-child {
+    transition: transform .105s ease-out;
+    transform: scale(.81);
+  }
+
+  .mobile-nav .nav-button:focus-visible, .mobile-shell .mobile-add:focus-visible {
+    outline: 2px solid var(--dock-focus);
+    outline-offset: 2px;
+  }
+
+  .mobile-shell .mobile-add {
+    width: var(--fab-size);
+    height: var(--fab-size);
+    z-index: 21;
+    bottom: calc(var(--dock-bottom) + var(--dock-height) + var(--fab-gap));
+    right: calc((100vw - var(--dock-width))/2 + var(--dock-pad)*.8 + var(--dock-width)*.1 - var(--fab-size)/2);
+    cursor: pointer;
+    background: var(--cova-primary);
+    color: #fff;
+    box-shadow: inset 0 0 0 1px #ffffff2e, 0 4px 12px var(--dock-shadow);
+    touch-action: manipulation;
+    border-radius: 50%;
+    transition: transform .17s, background .15s, opacity .14s;
+    position: fixed;
+  }
+  .mobile-add svg { stroke-width: 2px; transition: transform .19s; }
+  .mobile-shell .mobile-add:active { background: var(--cova-primary-hover); transform: scale(.9); }
+  .mobile-shell .mobile-add:active svg { transform: rotate(45deg); }
+
+  @media (hover: hover) {
+    .nav-button:hover { color: var(--cova-text); }
+    .mobile-shell .mobile-add:hover { background: var(--cova-primary-hover); }
+    .mobile-add:hover:not(:active) svg { transform: scale(1.1); }
+  }
+
+  body:has(> .modal-overlay) :is(.mobile-nav, .mobile-add), .mobile-shell main[inert] :is(.mobile-nav, .mobile-add) {
     visibility: hidden;
+  }
+
+  @media (max-width: 355px) {
+    .mobile-shell { --dock-edge: 9px; --dock-pad: 9px; --fab-size: 48px; --dock-height: 64px; }
+    .nav-label { font-size: 10.5px; }
+    .nav-button { padding-bottom: 9px; }
+    .nav-base svg { width: 22px; height: 22px; }
+  }
+
+  @media (max-height: 510px) and (min-width: 490px) {
+
+    .mobile-shell {
+      --dock-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+      --dock-width: min(394px, calc(100vw - 100px));
+      --dock-height: 63px;
+    }
+    .mobile-shell:has(.mobile-add) { --clear: calc(var(--dock-height) + var(--dock-bottom) + 42px); }
+    .mobile-shell:has(.mobile-add) .mobile-nav { right: 64px; }
+
+    .mobile-shell .mobile-add {
+      bottom: calc(var(--dock-bottom) + (var(--dock-height) - var(--fab-size))*.5);
+      right: calc((100vw - var(--dock-width))*.5 - 32px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-nav *, .mobile-shell .mobile-add, .mobile-add svg { transition: none; }
+  }
+
+  @media (forced-colors: active) {
+    .nav-surface { fill: Canvas; stroke: CanvasText; }
+    .nav-orb { outline: 2px solid Highlight; }
   }
 }
