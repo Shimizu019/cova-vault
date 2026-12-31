@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import { execSync } from 'child_process'
 import { readFileSync } from 'fs'
+import capacitor, { releaseChannel, releaseVersion } from './capacitor.config.ts'
 
 // ---------------------------------------------------------------------------
 // Build identity — injected into the bundle as __BUILD_INFO__ so any installed
@@ -29,14 +30,11 @@ function resolveBuildNumber(): string {
   }
 }
 
-const buildTag = process.env.COVA_RELEASE_TAG ?? process.env.GITHUB_REF_NAME
 const buildInfo = {
-  // CI: prefer the release tag (v0.1.8-beta → 0.1.8-beta) since package.json
-  // stays at 0.0.0 between releases. Local builds fall back to package.json.
-  version: buildTag?.startsWith('v')
-    ? buildTag.slice(1)
-    : (JSON.parse(readFileSync('./package.json', 'utf-8')) as { version?: string }).version ?? '0.0.0',
-  tag: buildTag ?? 'local',
+  // The local package version is for display only. It must never select the stable feed.
+  channel: releaseChannel,
+  version: releaseVersion ?? (JSON.parse(readFileSync('./package.json', 'utf-8')) as { version?: string }).version ?? '0.0.0',
+  tag: releaseVersion ? `v${releaseVersion}` : process.env.GITHUB_REF_NAME ?? 'local',
   buildNumber: resolveBuildNumber(),
   commitSha: resolveGitCommitSha(),
   buildTime: new Date().toISOString(),
@@ -54,6 +52,7 @@ export default defineConfig({
   },
   define: {
     __BUILD_INFO__: JSON.stringify(buildInfo),
+    __ANDROID_APP_NAME__: JSON.stringify(capacitor.appName),
   },
   plugins: [
     react(),
