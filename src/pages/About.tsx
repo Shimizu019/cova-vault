@@ -7,10 +7,13 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '@store';
 import { getBuildInfo } from '@lib/buildInfo';
-import { compareVersions, fetchLatestRelease, RELEASES_PAGE } from '@lib/about/releases';
+import { APP_NAME } from '@lib/appName';
+import { compareVersions, fetchLatestRelease, isReleaseBuild, type ReleaseInfo } from '@lib/about/releases';
 import CovaLogo from '@/assets/image/CovaLogo.png';
 
-type UpdateCheck = 'idle' | 'checking' | 'uptodate' | 'available' | 'error';
+type UpdateCheck =
+  | { status: 'idle' | 'checking' | 'uptodate' | 'empty' | 'error' }
+  | { status: 'available'; release: ReleaseInfo };
 
 const GITHUB_PROFILE = 'https://github.com/Shimizu019';
 const DISCORD_URL = 'https://discord.com/channels/@me';
@@ -98,51 +101,54 @@ function SocialButton(props: { label: string; href?: string; onPress?: () => voi
 export function About() {
   const build = getBuildInfo();
   const { addToast } = useUIStore();
-  const [update, setUpdate] = useState<UpdateCheck>('idle');
-  const [latestTag, setLatestTag] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateCheck>({ status: 'idle' });
+  const local = !isReleaseBuild(build);
+  const checking = update.status === 'checking';
 
   async function checkForUpdates() {
-    if (update === 'checking') return;
-    setUpdate('checking');
+    if (checking) return;
+    setUpdate({ status: 'checking' });
     try {
-      const release = await fetchLatestRelease(build.version);
-      if (!release.tagName) throw new Error('No release tag returned');
-      setLatestTag(release.tagName);
-      const cmp = compareVersions(release.tagName, build.version);
-      if (cmp > 0) setUpdate('available');
-      else setUpdate('uptodate');
+      const release = await fetchLatestRelease(build.channel);
+      if (!release) {
+        setUpdate({ status: 'empty' });
+      } else if (local || compareVersions(release.tagName, build.version) > 0) {
+        setUpdate({ status: 'available', release });
+      } else {
+        setUpdate({ status: 'uptodate' });
+      }
     } catch {
-      setUpdate('error');
+      setUpdate({ status: 'error' });
     }
   }
 
   function updateMessage(): string {
-    if (update === 'checking') return 'Checking for updates...';
-    if (update === 'uptodate') return 'You are up to date';
-    if (update === 'error') return 'Unable to check for updates';
-    if (update === 'available' && latestTag) return `New version available: ${latestTag}`;
-    return 'Compare with the latest GitHub release';
+    if (checking) return 'Checking for updates...';
+    if (update.status === 'uptodate') return 'You are up to date';
+    if (update.status === 'empty') return `No compatible ${build.channel} releases yet`;
+    if (update.status === 'error') return 'Unable to check for updates. Tap to retry.';
+    if (update.status === 'available') {
+      return `${local ? 'Latest release' : 'Update available'} · ${update.release.tagName}`;
+    }
+    return `Check GitHub for ${build.channel} releases`;
   }
 
   function updateIcon() {
-    if (update === 'uptodate' || update === 'available') {
+    if (update.status === 'uptodate' || update.status === 'available') {
       return <CircleCheck className="w-4 h-4 text-cova-success" aria-hidden="true" />;
     }
-    if (update === 'error') {
+    if (update.status === 'error') {
       return <CircleAlert className="w-4 h-4 text-cova-warning" aria-hidden="true" />;
     }
     return (
-      <RefreshCw className={update === 'checking' ? 'w-4 h-4 text-cova-primary animate-spin' : 'w-4 h-4 text-cova-primary'} aria-hidden="true" />
+      <RefreshCw className={checking ? 'w-4 h-4 text-cova-primary animate-spin' : 'w-4 h-4 text-cova-primary'} aria-hidden="true" />
     );
   }
 
-  const channel = build.version.includes('-beta') ? 'Beta' : build.tag.startsWith('v') ? 'Stable' : 'Local';
+  const channel = build.channel === 'beta' ? 'Beta' : 'Stable';
   const builtAt = build.buildTime && build.buildTime !== 'unknown' ? ` (${formatBuildDate(build.buildTime)})` : '';
-  const versionLine = `${channel} ${build.version}${builtAt}`;
-  const versionSubline =
-    build.tag && build.tag !== 'unknown' && build.tag !== 'local'
-      ? `Channel: ${build.tag} · Build: ${build.buildNumber}`
-      : `Build: ${build.buildNumber} · ${build.commitShort}`;
+  const versionLine = `${local ? 'Local ' : ''}v${build.version}${builtAt}`;
+  const versionSubline = `${channel} channel · Build ${build.buildNumber}${local ? ` · ${build.commitShort}` : ''}`;
 
   function websiteSoon() {
     addToast('Cova Vault website — Coming Soon', 'info');
@@ -155,7 +161,7 @@ export function About() {
         <div className="pt-7 pb-5 flex flex-col items-center text-center">
           <img
             src={CovaLogo}
-            alt="Cova Vault logo"
+            alt={`${APP_NAME} logo`}
             className="w-28 h-28 rounded-3xl object-contain shadow-lg"
           />
           <h1 className="mt-4 text-xl font-bold text-cova-text flex items-center gap-2">
@@ -182,7 +188,7 @@ export function About() {
           <button
             type="button"
             onClick={() => void checkForUpdates()}
-            disabled={update === 'checking'}
+            disabled={checking}
             className="w-full flex items-center gap-3 px-5 py-3 hover:bg-cova-surfaceHover active:bg-cova-surfaceHover transition-colors min-h-[60px] text-left disabled:opacity-70"
           >
             <div className="w-9 h-9 rounded-xl bg-cova-primaryLight border border-cova-primary/30 flex items-center justify-center flex-shrink-0">
@@ -190,18 +196,18 @@ export function About() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-cova-text">Check for updates</p>
-              <p className="text-xs text-cova-textMuted truncate">{updateMessage()}</p>
+              <p aria-live="polite" className="text-xs text-cova-textMuted break-words">{updateMessage()}</p>
             </div>
-            {update === 'checking' ? (
+            {checking ? (
               <RefreshCw className="w-4 h-4 text-cova-textMuted animate-spin flex-shrink-0" aria-hidden="true" />
             ) : (
               <ChevronRight className="w-4 h-4 text-cova-textMuted flex-shrink-0" aria-hidden="true" />
             )}
           </button>
-          {update === 'available' && (
+          {update.status === 'available' && (
             <div className="px-5 pb-4">
               <a
-                href={RELEASES_PAGE}
+                href={update.release.htmlUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-sm text-cova-primary hover:text-cova-primaryHover transition-colors min-h-[44px]"
@@ -236,7 +242,7 @@ export function About() {
           </SocialButton>
         </div>
         <p className="mt-5 text-center text-xs text-cova-textMuted">
-          Cova Vault &middot; v{build.version}
+          {APP_NAME} &middot; v{build.version}
         </p>
       </div>
     </div>
