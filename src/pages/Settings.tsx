@@ -32,7 +32,7 @@ const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
   },
   widget: {
     title: 'Home Screen Widget',
-    subtitle: 'Wallet balance, tasks and savings on your home screen.',
+    subtitle: 'Choose what to show on your Android home screen.',
   },
 };
 
@@ -61,35 +61,39 @@ export function Settings() {
 
   const meta = SECTION_TITLES[activeSection];
 
+  const header = (
+    <>
+      <div className="relative mb-4 md:hidden">
+        <select
+          aria-label="Settings section"
+          className="input block appearance-none pl-4 pr-10"
+          value={activeSection}
+          onChange={(event) => navigate('/settings#' + event.target.value)}
+        >
+          {Object.entries(SECTION_TITLES).map(([id, section]) => (
+            <option key={id} value={id}>{section.title}</option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          size={18}
+          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-cova-text"
+        />
+      </div>
+      <div className="mb-6">
+        <h1 className="text-xl font-bold text-cova-text">{meta.title}</h1>
+        <p className="text-sm text-cova-textMuted mt-1">{meta.subtitle}</p>
+      </div>
+    </>
+  );
+
   return (
     <div className="flex-1 overflow-auto">
       <div className="p-4 sm:p-6 max-w-3xl mx-auto">
-        <div className="relative mb-4 md:hidden">
-          <select
-            aria-label="Settings section"
-            className="input block appearance-none pl-4 pr-10"
-            value={activeSection}
-            onChange={(event) => navigate('/settings#' + event.target.value)}
-          >
-            {Object.entries(SECTION_TITLES).map(([id, section]) => (
-              <option key={id} value={id}>{section.title}</option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            size={18}
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-cova-text"
-          />
-        </div>
-        <div className="mb-6">
-          <h1 className="text-xl font-bold text-cova-text">{meta.title}</h1>
-          <p className="text-sm text-cova-textMuted mt-1">{meta.subtitle}</p>
-        </div>
-
+        {activeSection === 'data' ? <DataSection header={header} /> : header}
         {activeSection === 'appearance' && <AppearanceSection />}
         {activeSection === 'language' && <LanguageSection />}
         {activeSection === 'security' && <SecuritySection />}
-        {activeSection === 'data' && <DataSection />}
         {import.meta.env.DEV && activeSection === 'diagnostics' && <DiagnosticsSection />}
         {activeSection === 'notifications' && <NotificationsSection />}
         {activeSection === 'widget' && <WidgetSection />}
