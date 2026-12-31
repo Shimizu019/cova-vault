@@ -288,10 +288,10 @@ export async function getServiceWorkerSummary(): Promise<string> {
 
 // --- Feature probe seeding (uses the REAL store actions) ----------------------
 
-function seedFeatureProbe(feature: FeatureKey): FeatureExpectation {
+async function seedFeatureProbe(feature: FeatureKey): Promise<FeatureExpectation> {
   switch (feature) {
     case 'credentials': {
-      const cred = useCredentialStore.getState().addCredential({
+      const cred = await useCredentialStore.getState().addCredential({
         name: 'DIAG-PROBE Credential',
         username: 'diag-probe',
         password: PERSISTENCE_TEST,
@@ -464,7 +464,7 @@ export async function runPhase1SaveAndLogout(features: FeatureKey[]): Promise<Pr
   const expectations: FeatureExpectation[] = [];
   for (const feature of features) {
     try {
-      const exp = seedFeatureProbe(feature);
+      const exp = await seedFeatureProbe(feature);
       expectations.push(exp);
       add(`P1-4:${feature}`, `Seed probe item via real store action (${feature})`, 'pass', `id=${exp.id} → ${exp.storeKey}.${exp.field}`);
     } catch (err) {
