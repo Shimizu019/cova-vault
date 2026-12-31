@@ -13,7 +13,17 @@ const bridge = `
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const file = process.env.PERSISTENCE_FILE;
 const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true };
+export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' };
+export const registerPlugin = () => ({
+  async commit({ changes }) {
+    const data = read();
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete data[key];
+      else data[key] = value;
+    }
+    writeFileSync(file, JSON.stringify(data));
+  }
+});
 export const Preferences = {
   async keys() { return { keys: Object.keys(read()) }; },
   async get({ key }) { return { value: read()[key] ?? null }; },
