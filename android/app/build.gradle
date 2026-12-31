@@ -3,13 +3,12 @@ apply plugin: 'com.android.application'
 // ---------------------------------------------------------------------------
 // Cova Vault build identity
 // ---------------------------------------------------------------------------
-// Android only treats an APK as an UPDATE of an installed app when all three
-// match: the same applicationId, a strictly GREATER versionCode, and the same
-// signing certificate.
+// Stable and beta install separately. Updates within each app must preserve
+// its application ID and signing certificate and increase the version code.
 //
 // COVA_VERSION_NAME / COVA_VERSION_CODE are supplied explicitly by CI, which
 // resolves them from the release tag via scripts/android-version.mjs
-// (v0.1.9-beta -> versionName "0.1.9-beta", versionCode 109).
+// (v0.2.3-beta.1 -> versionName "0.2.3-beta.1", versionCode 203001).
 //
 // Local development builds fall back to 0.0.0-dev / versionCode 1. A build
 // marked as a release (COVA_REQUIRE_RELEASE_SIGNING=1) never falls back: it
@@ -32,6 +31,12 @@ if (!covaVersionName) {
     }
     covaVersionName = "0.0.0-dev"
 }
+
+// Keep the Java namespace fixed so both APKs can use the same activity and plugins.
+// Match capacitor.config.ts. An untagged local build must never target stable.
+def covaStable = covaVersionName ==~ /\d+\.\d+\.\d+/
+def covaApplicationId = covaStable ? "com.cova.vault" : "com.cova.vault.beta"
+def covaAppName = covaStable ? "Cova Vault" : "Cova Beta"
 
 // --- versionCode -----------------------------------------------------------
 def covaVersionCode = null
@@ -95,7 +100,9 @@ android {
     namespace = "com.cova.vault"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.cova.vault"
+        applicationId covaApplicationId
+        resValue "string", "app_name", covaAppName
+        resValue "string", "package_name", covaApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode covaVersionCode
