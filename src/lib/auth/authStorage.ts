@@ -3,6 +3,7 @@ import { getStorage } from '../storage/storage';
 const storage = getStorage();
 
 export const VAULT_JOURNAL_KEY = 'cova:password-change';
+export const VAULT_SALT_KEY = 'cova:vault-salt';
 export const MASTER_VERIFIER_KEY = 'cova:master-password-hash';
 const LEGACY_FIRST_RUN_KEY = 'cova:master-password-initialized';
 
@@ -89,11 +90,13 @@ export async function clearMasterPassword(): Promise<void> {
   await storage.removeItem(LEGACY_FIRST_RUN_KEY);
 }
 
-/** Listen for changes to the master-password hash in other tabs/windows.
- *  Returns an unsubscribe function. */
+/** Settings deletion keeps the verifier but removes the vault salt. Invalidate
+ * other tabs even when idle locking is disabled. Ignore first-time salt creation. */
 export function onMasterPasswordChange(callback: (isFirstTimeNow: boolean) => void): () => void {
   const handler = (e: StorageEvent) => {
-    if (e.key === MASTER_VERIFIER_KEY || e.key === null || (e.key === VAULT_JOURNAL_KEY && e.newValue)) {
+    if (e.key === MASTER_VERIFIER_KEY || e.key === null ||
+        (e.key === VAULT_SALT_KEY && e.oldValue !== null) ||
+        (e.key === VAULT_JOURNAL_KEY && e.newValue)) {
       callback(isFirstTime());
     }
   };
