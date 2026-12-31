@@ -1,4 +1,4 @@
-import { Database, Download, Trash2, FolderOpen, FolderCheck, Copy, Check, History, Eraser } from 'lucide-react';
+import { Download, Trash2, ChevronDown, LockKeyhole, Copy, Check, History, Eraser } from 'lucide-react';
 import { Button } from '@components/ui/Button';
 import { useCredentialStore, useSettingsStore, useNoteStore, useUIStore, useActivityStore } from '@store';
 import { setVaultKey } from '@lib/crypto/vaultStorage';
@@ -6,17 +6,20 @@ import { resetVaultPersistence } from '@lib/storage/vaultPersistence';
 import { exportEncryptedBackup } from '@lib/crypto/backup';
 import { clearVaultPin } from '@lib/auth/vaultPin';
 import { clearWidgetSnapshot } from '@lib/export/widgetSnapshot';
-import { flushEncryptedPersistence } from '@lib/crypto/encryptedStorage';
+import { flushEncryptedPersistence, pendingStoreWrite } from '@lib/crypto/encryptedStorage';
 import { purgeVaultData } from '@lib/crypto/vaultStorage';
 import { Capacitor } from '@capacitor/core';
 import { getBackupData } from '@lib/crypto/backupData';
-import { recordBackup, isBackupCancelled, backupEntryPlace } from '@lib/crypto/backupLocation';
-import { useMemo, useState } from 'react';
+import { recordBackup, isBackupCancelled, backupEntryPlace, clearedBackupHistory } from '@lib/crypto/backupLocation';
+import { useMemo, useState, type ReactNode } from 'react';
 import { formatDateTime, formatRelativeTime } from '@lib/utils';
-import { BackupImport } from './BackupImport';
+import { SmartBackupSearch } from './SmartBackupSearch';
+import { saveFolders } from '@lib/storage/backupSearch';
 import type { BackupHistoryEntry } from '@lib/types';
 
-export function DataSection() {
+export function DataSection({ header }: { header: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const { credentials } = useCredentialStore();
   const { notes } = useNoteStore();
   const { settings, updateSettings } = useSettingsStore();
@@ -47,6 +50,8 @@ export function DataSection() {
   const latest = history[0];
 
   const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
       const result = await exportEncryptedBackup(getBackupData());
       const place = recordBackup(result);
@@ -60,6 +65,8 @@ export function DataSection() {
       } else {
         addToast('Backup export failed. Make sure the vault is unlocked and storage is available.', 'error');
       }
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -75,10 +82,18 @@ export function DataSection() {
     }
   };
 
-  const handleClearHistory = () => {
-    if (confirm('Clear the backup history shown here? This only removes the list in Settings — it does not delete any backup files.')) {
-      updateSettings({ backupHistory: [] });
+  const handleClearHistory = async () => {
+    if (!confirm('Clear backup history, including saved filenames and locations? Your backup files will stay on the device.')) return;
+    updateSettings(clearedBackupHistory);
+    const next = useSettingsStore.getState().settings;
+    try {
+      const write = pendingStoreWrite('cova-settings-store');
+      if (!write) throw new Error('Settings unavailable.');
+      await write;
       addToast('Backup history cleared', 'info');
+    } catch {
+      if (useSettingsStore.getState().settings === next) useSettingsStore.setState({ settings });
+      addToast('Could not clear backup history. Check available storage and try again.', 'error');
     }
   };
 
@@ -94,9 +109,9 @@ export function DataSection() {
     if (confirm('Delete ALL data? This cannot be undone.')) {
       try {
         await flushEncryptedPersistence();
+        await saveFolders([]);
         await clearWidgetSnapshot();
         await clearVaultPin();
-        setVaultKey(null);
         await purgeVaultData();
       } catch {
         addToast('Could not finish clearing the vault. Restart the app before continuing.', 'error');
@@ -104,125 +119,51 @@ export function DataSection() {
       }
       // Re-arm the persistence gates: with the vault key gone every store write
       // is blocked anyway, and the reload below will require a fresh hydration.
+      setVaultKey(null);
       resetVaultPersistence();
       window.location.reload();
     }
   };
 
   return (
-    <>
-      <div id="backup" className="card mb-4 overflow-hidden">
-        <div className="px-5 py-4 border-b border-cova-border flex items-center gap-2">
-          <Database className="w-4 h-4 text-cova-textMuted" />
-          <h2 className="text-sm font-semibold text-cova-text">Data</h2>
-        </div>
-        <div className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex-1 min-w-[10rem]">
-              <p className="text-sm font-medium text-cova-text">Create Encrypted Backup</p>
-              <p className="text-xs text-cova-textMuted mt-0.5">Save a protected copy of your vault and choose where it goes</p>
+    <SmartBackupSearch header={header}>
+      <div className="bk-page mb-4" id="backup">
+        <section className="bk-card bk-history">
+          <button className="bk-row" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <History size={19} /><span>Backup history</span><ChevronDown size={18} className={expanded ? 'bk-open' : ''} />
+          </button>
+          {latest ? (
+            <div className="bk-last">
+              <small>Last saved · {formatDateTime(latest.createdAt)}</small>
+              <span><LockKeyhole size={16} />{latest.filename}</span>
             </div>
-            <Button variant="secondary" onClick={handleExport}><Download className="w-4 h-4" /> Create Backup</Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex-1 min-w-[10rem]">
-              <p className="text-sm font-medium text-cova-text">Import Data</p>
-              <p className="text-xs text-cova-textMuted mt-0.5">Restore from a Cova backup file</p>
-            </div>
-            <BackupImport />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex-1 min-w-[10rem]">
-              <p className="text-sm font-medium text-cova-text">Storage Usage</p>
-              <p className="text-xs text-cova-textMuted mt-0.5">{credentials.length} credentials · {notes.length} notes</p>
-            </div>
-            <span className="text-xs text-cova-textMuted">{isNative ? 'App storage (Preferences)' : 'Browser localStorage'}</span>
-          </div>
-          <div className="rounded-xl border border-cova-border bg-cova-surfaceHover/40 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-cova-text flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-cova-textMuted" /> Backup location
-              </p>
-              <div className="flex items-center gap-1">
-                {latest && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleCopyLocation(latest)}
-                    aria-label={copiedId === latest.id ? 'Copied' : 'Copy latest backup location'}
-                    title="Copy backup location"
-                  >
-                    {copiedId === latest.id ? <Check className="w-3.5 h-3.5 text-cova-success" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedId === latest.id ? 'Copied' : 'Copy'}
-                  </Button>
-                )}
-                {history.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={handleClearHistory} aria-label="Clear backup history">
-                    <Eraser className="w-3.5 h-3.5" /> Clear
-                  </Button>
-                )}
-              </div>
-            </div>
-            {latest ? (
-              <div className="flex items-start gap-3">
-                <FolderCheck className="w-5 h-5 mt-0.5 text-cova-success flex-shrink-0" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-sm text-cova-text break-all">{latest.filename}</p>
-                  <p className="text-sm text-cova-textMuted">
-                    Saved to <span className="text-cova-text font-medium">{backupEntryPlace(latest)}</span>
-                  </p>
-                  <p className="text-xs text-cova-textMuted mt-0.5">
-                    {formatDateTime(latest.createdAt)} · {formatRelativeTime(latest.createdAt)}
-                  </p>
-                  {latest.location && (
-                    <p className="text-[11px] text-cova-textMuted break-all mt-1">{latest.location}</p>
-                  )}
+          ) : <div className="bk-last"><small>No backups in your history yet.</small></div>}
+          {expanded && (
+            <>
+              {history.map(entry => (
+                <div key={entry.id} className="bk-entry">
+                  <div>
+                    {entry !== latest && <span>{entry.filename}</span>}
+                    <p>{backupEntryPlace(entry)}</p>
+                    <small>{formatDateTime(entry.createdAt)} · {formatRelativeTime(entry.createdAt)}</small>
+                    {entry.location && <p>{entry.location}</p>}
+                  </div>
+                  <button aria-label={'Copy location for ' + entry.filename} onClick={() => void handleCopyLocation(entry)}>
+                    {copiedId === entry.id ? <Check size={18} /> : <Copy size={18} />}
+                  </button>
                 </div>
-              </div>
-            ) : (
-              <p className="text-xs text-cova-textMuted">
-                No backup has been created yet. Backups are encrypted, and you choose a save location each time.
-              </p>
-            )}
-            <p className="text-xs text-cova-textMuted">
-              Backups are encrypted. Your live vault stays in app storage.
-            </p>
-          </div>
-
-          {history.length > 1 && (
-            <div>
-              <p className="text-sm font-medium text-cova-text flex items-center gap-2 mb-2">
-                <History className="w-4 h-4 text-cova-textMuted" /> Backup history
-                <span className="text-xs font-normal text-cova-textMuted">({history.length} saved backups)</span>
-              </p>
-              <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                {history.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex items-start gap-3 rounded-lg border border-cova-border px-3 py-2.5"
-                  >
-                    <FolderOpen className="w-4 h-4 mt-0.5 text-cova-textMuted flex-shrink-0" aria-hidden="true" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-cova-text break-all">{entry.filename}</p>
-                      <p className="text-xs text-cova-textMuted">
-                        {backupEntryPlace(entry)} · {formatDateTime(entry.createdAt)} ({formatRelativeTime(entry.createdAt)})
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyLocation(entry)}
-                      className="p-1.5 rounded-md text-cova-textMuted hover:bg-cova-surfaceHover hover:text-cova-text transition-colors flex-shrink-0"
-                      aria-label={copiedId === entry.id ? 'Copied' : 'Copy backup location'}
-                      title="Copy backup location"
-                    >
-                      {copiedId === entry.id ? <Check className="w-4 h-4 text-cova-success" /> : <Copy className="w-4 h-4" />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+              ))}
+              {latest || settings.lastBackupFilename ? (
+                <button className="bk-clear" onClick={handleClearHistory}><Eraser size={16} /> Clear backup history</button>
+              ) : <p className="pb-4">Create a backup to record its location here.</p>}
+            </>
           )}
-        </div>
+        </section>
+        <button className="bk-secondary mt-4" disabled={exporting} onClick={() => void handleExport()}>
+          <Download size={18} />{exporting ? 'Creating backup…' : 'Create encrypted backup'}
+        </button>
+        <p className="mt-4">Your live vault stays in {isNative ? 'app storage' : 'this browser'}.</p>
+        <small>{credentials.length} credentials · {notes.length} notes</small>
       </div>
 
       <div id="clear-activities" className="card overflow-hidden border-cova-danger/50">
@@ -231,14 +172,14 @@ export function DataSection() {
           <h2 className="text-sm font-semibold text-cova-danger">Danger Zone</h2>
         </div>
         <div className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-cova-text">Clear All Activities</p>
               <p className="text-xs text-cova-textMuted mt-0.5">Remove all activity log entries</p>
             </div>
             <Button variant="danger" onClick={handleClearActivities}>Clear Activities</Button>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-cova-text">Delete All Data</p>
               <p className="text-xs text-cova-textMuted mt-0.5">Permanently remove all vault data</p>
@@ -247,6 +188,6 @@ export function DataSection() {
           </div>
         </div>
       </div>
-    </>
+    </SmartBackupSearch>
   );
 }
