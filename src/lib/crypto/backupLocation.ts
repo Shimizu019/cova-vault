@@ -1,8 +1,18 @@
 import { useSettingsStore } from '@store';
 import { generateId } from '@lib/utils';
-import type { BackupHistoryEntry } from '@lib/types';
+import type { AppSettings, BackupHistoryEntry } from '@lib/types';
 
 const MAX_HISTORY = 20;
+
+/** Export locations belong to the device that created the file. */
+export const clearedBackupHistory: Partial<AppSettings> = {
+  backupHistory: [],
+  backupEnabled: false,
+  lastBackupAt: undefined,
+  lastBackupLocation: undefined,
+  lastBackupFilename: undefined,
+  lastBackupPlace: undefined,
+};
 
 /** Well-known top-level folders on Android shared storage. */
 const KNOWN_FOLDERS: Record<string, string> = {
