@@ -11,6 +11,8 @@ export function BackupBanner() {
   const { settings } = useSettingsStore();
   const { addToast } = useUIStore();
   const [isBackingUp, setIsBackingUp] = useState(false);
+  // Earlier builds cleared the list but retained the last export fields.
+  const hasBackup = settings.backupHistory?.length !== 0 && !!settings.lastBackupAt;
 
   const latestPlace =
     settings.lastBackupPlace ??
@@ -53,10 +55,10 @@ export function BackupBanner() {
       </div>
       <div className="flex-1 min-w-0">
         <h3 className="text-base font-semibold text-white">
-          {settings.lastBackupAt ? 'Backup Available' : 'No Backup yet'}
+          {hasBackup ? 'Backup Available' : 'No Backup yet'}
         </h3>
         <p className="text-sm text-white/90 mt-0.5 [overflow-wrap:anywhere]">
-          {settings.lastBackupAt
+          {hasBackup && settings.lastBackupAt
             ? `Last exported ${formatDate(settings.lastBackupAt)}${latestPlace ? ` · ${latestPlace}` : ''}${settings.lastBackupFilename ? ` · ${settings.lastBackupFilename}` : ''}`
             : 'Save an encrypted copy of your vault in a location you choose.'}
         </p>
