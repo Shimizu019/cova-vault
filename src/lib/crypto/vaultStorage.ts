@@ -1,4 +1,4 @@
-import { MASTER_VERIFIER_KEY, VAULT_JOURNAL_KEY } from '../auth/authStorage';
+import { MASTER_VERIFIER_KEY, VAULT_JOURNAL_KEY, VAULT_SALT_KEY } from '../auth/authStorage';
 import { getStorage } from '../storage/storage';
 
 const storage = getStorage();
@@ -22,7 +22,12 @@ interface VaultStorageEngine {
   subscribe: (key: string, listener: Listener) => () => void;
 }
 
+// Restores keep the salt and verifier. The revision identifies the set of
+// records loaded at unlock, even before another tab receives its storage event.
+export const VAULT_REVISION_KEY = 'cova:vault-revision';
+type VaultSession = { salt: string | null; revision: string | null };
 let vaultKey: CryptoKey | null = null;
+let sessionState: VaultSession | null = null;
 let sessionMethod: 'pin' | 'password' | null = null;
 
 export function completeUnlock(method: 'pin' | 'password') {
@@ -34,12 +39,24 @@ export function unlockMethod() {
   return sessionMethod;
 }
 
-export const VAULT_SALT_KEY = 'cova:vault-salt';
+export { VAULT_SALT_KEY };
 
 export function setVaultKey(key: CryptoKey | null) {
   log('setVaultKey', key ? 'SET' : 'CLEARED');
   sessionMethod = null;
+  sessionState = key ? {
+    salt: storage.getItem(VAULT_SALT_KEY),
+    revision: storage.getItem(VAULT_REVISION_KEY),
+  } : null;
   vaultKey = key;
+}
+
+export function assertCurrentVault(session = sessionState) {
+  if (!session?.salt || storage.getItem(VAULT_SALT_KEY) !== session.salt ||
+      storage.getItem(VAULT_REVISION_KEY) !== session.revision ||
+      storage.getItem(VAULT_JOURNAL_KEY) !== null) {
+    throw new Error('Vault changed. Unlock it again.');
+  }
 }
 
 export function getVaultKey(): CryptoKey | null {
@@ -223,6 +240,47 @@ export async function readStoreEnvelope(key: string): Promise<PersistEnvelope | 
   return envelope;
 }
 
+// Serialize deletion with the final write in every tab. Encryption may finish
+// after the originating tab has gone into the background.
+function withWriteLock(write: () => Promise<void>) {
+  return navigator.locks ? navigator.locks.request(VAULT_SALT_KEY, write) : write();
+}
+
+// Android's read cache still describes the old vault while a native batch is
+// in flight. Reject new saves immediately, including restores that keep the salt.
+let replacingRecords = false;
+
+function checkWritable() {
+  if (replacingRecords) throw new Error('Vault update in progress.');
+}
+
+export async function withVaultReplacement(write: () => Promise<void>) {
+  checkWritable();
+  replacingRecords = true;
+  try {
+    await withWriteLock(write);
+  } finally {
+    replacingRecords = false;
+  }
+}
+
+async function writeStore(key: string, value: string | null) {
+  checkWritable();
+  const session = sessionState;
+  const verifier = storage.getItem(MASTER_VERIFIER_KEY);
+  const encrypted = value === null ? null : await encryptPayload(value);
+  await withWriteLock(async () => {
+    checkWritable();
+    // A pending save may finish after lock, but only against its original data.
+    assertCurrentVault(session);
+    if (storage.getItem(MASTER_VERIFIER_KEY) !== verifier) {
+      throw new Error('Vault changed during save.');
+    }
+    if (encrypted === null) await storage.removeItem(key);
+    else await storage.setItem(key, encrypted);
+  });
+}
+
 export const vaultStorage: VaultStorageEngine = {
   async getItem(key) {
     log('getItem', key, 'vaultKey:', vaultKey ? 'SET' : 'NULL');
@@ -244,23 +302,8 @@ export const vaultStorage: VaultStorageEngine = {
     }
   },
 
-  async setItem(key, value) {
-    log('setItem', key, 'plaintext', `${value.length} chars`);
-    const verifier = storage.getItem(MASTER_VERIFIER_KEY);
-    const encrypted = await encryptPayload(value);
-    if (storage.getItem(VAULT_JOURNAL_KEY) !== null || storage.getItem(MASTER_VERIFIER_KEY) !== verifier) {
-      throw new Error('Vault changed during save.');
-    }
-    log('setItem', key, 'encrypted', `${encrypted.length} chars`, 'writing...');
-    await storage.setItem(key, encrypted);
-    log('setItem', key, 'SUCCESS');
-  },
-
-  async removeItem(key) {
-    log('removeItem', key);
-    await storage.removeItem(key);
-    log('removeItem', key, 'SUCCESS');
-  },
+  setItem: writeStore,
+  removeItem: key => writeStore(key, null),
 
   subscribe(key, listener) {
     log('subscribe', key);
@@ -272,11 +315,20 @@ export const vaultStorage: VaultStorageEngine = {
   },
 };
 
-export async function purgeVaultData() {
-  const keys = [VAULT_SALT_KEY, ...PERSISTED_STORE_KEYS, 'cova-ui-store'];
-  for (const key of keys) {
-    await storage.removeItem(key);
-  }
+export function purgeVaultData() {
+  const session = sessionState;
+  const keys = [...PERSISTED_STORE_KEYS, 'cova-ui-store', VAULT_REVISION_KEY, VAULT_SALT_KEY];
+  const purge = () => withVaultReplacement(async () => {
+    if (session) assertCurrentVault(session);
+    if (storage.getItem(VAULT_JOURNAL_KEY) !== null) throw new Error('Vault update pending.');
+    if (storage.commit) {
+      await storage.commit(Object.fromEntries(keys.map(key => [key, null])));
+      return;
+    }
+    // Remove the salt last to keep any remaining records readable on failure.
+    for (const key of keys) await storage.removeItem(key);
+  });
+  return navigator.locks ? navigator.locks.request(VAULT_JOURNAL_KEY, purge) : purge();
 }
 
 export { deriveKey } from './vaultCrypto';
