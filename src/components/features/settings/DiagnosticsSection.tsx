@@ -5,7 +5,7 @@
  * Lock screen (route /diagnostics) so Phase 2 can be run AFTER a force-close
  * but BEFORE unlocking, exactly as the lifecycle test requires.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -114,18 +114,34 @@ export function DiagnosticsSection() {
   const [verdict, setVerdict] = useState('');
   const [rows, setRows] = useState<StorageRow[]>([]);
 
-  const refresh = useCallback(async () => {
-    setLog(await readDiagLog());
-    setVerdict(await getVerdict());
-    setRows(await collectStorageReport());
-  }, []);
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let active = true;
+    void Promise.all([readDiagLog(), getVerdict(), collectStorageReport()]).then(
+      ([nextLog, nextVerdict, nextRows]) => {
+        if (!active) return;
+        setLog(nextLog);
+        setVerdict(nextVerdict);
+        setRows(nextRows);
+      },
+      () => {
+        if (active) setVerdict('Could not load diagnostics. Select Refresh to try again.');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [revision]);
 
   useEffect(() => {
-    void getServiceWorkerSummary().then(setSwSummary);
+    let active = true;
+    void getServiceWorkerSummary().then((summary) => {
+      if (active) setSwSummary(summary);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const runPhase = async (phase: 1 | 2 | 3) => {
@@ -148,7 +164,7 @@ export function DiagnosticsSection() {
       addToast(`Probe error: ${String(err)}`, 'error');
     } finally {
       setRunning(null);
-      await refresh();
+      refresh();
     }
   };
 
@@ -156,7 +172,7 @@ export function DiagnosticsSection() {
     if (!confirm('Clear all diagnostic probe data? Your vault data is NOT touched.')) return;
     await clearDiagData();
     setResults({});
-    await refresh();
+    refresh();
     addToast('Diagnostics data cleared (vault data untouched)', 'info');
   };
 
@@ -219,12 +235,6 @@ export function DiagnosticsSection() {
         </div>
       </div>
 
-      {/* Phase 1 — Save + Logout (vault unlocked) */}
-
-      {/* Per-module persistence report — Auth, Credentials, Notes, Tasks,
-          PeraLog / My Wallet, Savings, Folders, Favorites, Calendar/Schedule.
-          Distinguishes "never saved" from "saved but not rehydrated" from
-          "rehydrated but not displayed". */}
       <ModulePersistenceSection />
 
       <div className="card mb-4 overflow-hidden">
@@ -326,7 +336,7 @@ export function DiagnosticsSection() {
             <h2 className="text-sm font-semibold text-cova-text">Native Storage Inspection</h2>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={running !== null}>
+            <Button variant="ghost" size="sm" onClick={refresh} disabled={running !== null}>
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </Button>
           </div>
