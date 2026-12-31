@@ -27,6 +27,11 @@
     "tailwind-merge": "^3.6.0",
     "zustand": "^5.0.15"
   },
+  "overrides": {
+    "workbox-build": {
+      "glob": "15.0.20"
+    }
+  },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",
     "@capacitor/cli": "^8.5.2",
