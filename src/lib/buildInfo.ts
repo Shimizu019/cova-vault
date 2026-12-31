@@ -5,6 +5,7 @@
  * and on the Lock screen footer.
  */
 export interface BuildInfo {
+  channel: 'stable' | 'beta';
   version: string;
   tag: string;
   buildNumber: string;
@@ -15,6 +16,7 @@ export interface BuildInfo {
 
 function fallbackBuildInfo(): BuildInfo {
   return {
+    channel: 'beta',
     version: '0.0.0',
     tag: 'unknown',
     buildNumber: 'unknown',
