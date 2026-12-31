@@ -6,12 +6,5 @@
  * traced back to the exact source:
  *   Source Code → Git Commit → GitHub Actions → APK → Installed App
  */
-interface BuildInfo {
-  version: string;
-  tag: string;
-  buildNumber: string;
-  commitSha: string;
-  buildTime: string;
-}
-
-declare const __BUILD_INFO__: BuildInfo;
+declare const __BUILD_INFO__: Omit<import('./lib/buildInfo').BuildInfo, 'commitShort'>;
+declare const __ANDROID_APP_NAME__: string;
