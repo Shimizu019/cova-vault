@@ -66,11 +66,11 @@ Cova stores vault data locally on each device. The browser and Android app do no
 ### Mobile navigation
 
 The bottom bar opens **Vault** (credentials), **Wallet**, **Tasks**, **Schedule**, and **Profile**.
-When you open one of these pages, its icon changes to **Home**. Tap it to return to the dashboard.
+When you open one of these pages, its icon rises into a **Home** shortcut. Tap it to return to the dashboard. Cova respects your device’s reduced motion preference.
 
 - On the dashboard, tap **+** to add a credential, note, task, schedule block, reminder, wallet, or savings goal.
 - On a page with a dedicated **+** button, tap it to open that page's form directly. For example, **+** in **Vault** opens a new credential.
-- Open the side menu for other pages, including **Calendar** and **Settings**.
+- Open the side menu for **Calendar** and **Settings**. In Calendar, swipe between months, tap a date for its agenda, or tap **Today** to jump back. The week starts on Monday.
 
 ### PIN unlock
 
@@ -80,7 +80,13 @@ When you open one of these pages, its icon changes to **Home**. Tap it to return
 
 **Keep your master password.** After five incorrect PIN attempts, unlock with your master password and set up a new PIN. Changing your master password also removes the PIN. Encrypted backups exclude PIN enrollment.
 
-In this source build, **Settings → Backup & Export** creates version 2 files. To restore on another installation, set up its own master password, choose **Import**, and enter the master password used when the backup was made. Restore replaces the records and profile, disables the home screen widget, and locks the vault. Use the destination password or PIN to reopen it. Version 1 files lack the vault salt. Do not uninstall an older beta or change its password as a migration step. See the [Android signing and upgrade notes](docs/android-release-signing.md).
+In **Settings → Backup & Export**, use **Create encrypted backup** to save a version 2 file.
+
+1. In **Smart Backup Search**, choose **Search locations → Add folder** and save the selection. Android remembers read access until you deselect a folder and save. Browsers search the files selected during the current visit.
+2. Tap **Search for backups** to check the selected folders and subfolders for Cova JSON files. Results show each file’s location. Search skips files over 16 MB and stops at 50,000 entries or 500 matches. You can also **Choose a file manually**.
+3. Select a result and tap **Review restore**. Searching and reviewing leave the vault unchanged. On another installation, set up its own master password first and enter the password used to create the backup when prompted.
+
+Restoring replaces the records and profile, disables the home screen widget, and locks the vault. Use the destination password or PIN to reopen it. Version 1 files lack the vault salt. Do not uninstall an older beta or change its password as a migration step. See the [Android signing and upgrade notes](docs/android-release-signing.md).
 
 When testing in Mobile Preview, refresh the page in the same browser profile using the same address and port. Switching between localhost and a network IP opens a separate browser vault.
 
@@ -270,6 +276,27 @@ New work is developed on branches cut from `Beta-Release.apk`:
 
 Unfinished features and fixes stay in beta and are **not** merged into `main`.
 
+### Installing Cova Beta alongside Cova Vault
+
+| Android build | Launcher name | Application ID |
+| --- | --- | --- |
+| Stable (`vX.Y.Z`) | Cova Vault | `com.cova.vault` |
+| Beta (`vX.Y.Z-beta`, `vX.Y.Z-beta.N`) and local development | Cova Beta | `com.cova.vault.beta` |
+
+Both apps can stay installed. Each has its own vault, master password, PIN,
+settings and widget. On first launch, Cova Beta starts empty.
+
+**Check for updates** and **What's new** in About use the installed build's
+channel. Stable releases publish `app-CovaVault-vX.Y.Z.apk`. Beta prereleases
+publish `app-CovaBeta-vX.Y.Z-beta.apk` or `app-CovaBeta-vX.Y.Z-beta.N.apk`.
+The tag, GitHub prerelease flag and uploaded APK must all match. Older betas
+with the original app ID are excluded. Local builds preview the beta feed.
+
+**Keep older betas named Cova Vault installed.** Their records stay in the
+original installation. To copy data, use a version 2 encrypted backup and
+verify the restored records before retiring the original. Version 1 backups
+require the original vault. See [Android signing and migration](docs/android-release-signing.md).
+
 ### Development Flow
 
 ```text
@@ -294,10 +321,10 @@ Promotion from `Beta-Release.apk` to `main` happens only after: tests, lint,
 production build, Android build verification, persistence/authentication/settings/
 responsive-UI checks, and final review — via pull request.
 
-Tag beta-tested commits as `vX.Y.Z-beta` or `vX.Y.Z-beta.N`. Cut stable tags
-only from `main`. Increase the numeric version for every distributed Android
-build, including the move from beta to stable. Changing only the suffix leaves
-the Android version code unchanged. Preserve existing tags and releases.
+Tag the first beta as `vX.Y.Z-beta`. For subsequent builds of the same version,
+increase the suffix from `-beta.1` through `-beta.998`. Each gets a higher
+[Android version code](docs/android-release-signing.md#version-code-scheme).
+Cut stable tags only from `main`. Preserve existing tags and releases.
 
 ### Continuous Integration
 
