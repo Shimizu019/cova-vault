@@ -37,7 +37,7 @@ function GithubNotes({ release }: { release: ReleaseInfo }) {
   return (
     <article className="card p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-cova-text">
+        <h2 className="min-w-0 break-words text-base font-semibold text-cova-text">
           {release.name || release.tagName || 'Latest release'}
         </h2>
         <span className="text-xs px-2 py-0.5 rounded-full bg-cova-successLight text-cova-success border border-cova-success/40">
@@ -54,7 +54,7 @@ function GithubNotes({ release }: { release: ReleaseInfo }) {
         </p>
       )}
       {release.body ? (
-        <p className="mt-3 text-sm text-cova-textSecondary whitespace-pre-line">{release.body}</p>
+        <p className="mt-3 text-sm text-cova-textSecondary whitespace-pre-line break-words">{release.body}</p>
       ) : (
         <p className="mt-3 text-sm text-cova-textMuted">No release notes were published for this version.</p>
       )}
@@ -79,7 +79,7 @@ export function AboutChangelog() {
     let cancelled = false;
     void (async () => {
       try {
-        const release = await fetchLatestRelease(build.version);
+        const release = await fetchLatestRelease(build.channel);
         if (!cancelled) setState({ status: 'ready', release });
       } catch {
         if (!cancelled) setState({ status: 'error', release: null });
@@ -88,14 +88,14 @@ export function AboutChangelog() {
     return () => {
       cancelled = true;
     };
-  }, [build.version]);
+  }, [build.channel]);
 
   return (
     <AboutSubLayout>
       <AboutSubHeader
         icon={Sparkles}
         title="What's new"
-        subtitle="Release notes for Cova Vault"
+        subtitle={build.channel === 'beta' ? 'Beta release notes' : 'Stable release notes'}
       />
       {state.status === 'loading' && (
         <div className="card p-8 flex flex-col items-center gap-3 text-cova-textMuted">
@@ -103,19 +103,17 @@ export function AboutChangelog() {
           <p className="text-sm">Loading release notes…</p>
         </div>
       )}
-      {state.status === 'ready' && state.release && (
+      {state.status !== 'loading' && (
         <div className="space-y-4">
-          <GithubNotes release={state.release} />
-          <LocalNotes version={build.version} />
-        </div>
-      )}
-      {state.status === 'error' && (
-        <div className="space-y-4">
-          <div className="card p-5 border-cova-warning/40">
-            <p className="text-sm text-cova-textSecondary">
-              Couldn&apos;t reach GitHub just now. Showing notes for your installed version instead.
+          {state.release ? (
+            <GithubNotes release={state.release} />
+          ) : (
+            <p role="status" className="card p-5 text-sm text-cova-textSecondary">
+              {state.status === 'error'
+                ? 'Could not load release notes from GitHub. Showing your installed version.'
+                : `No compatible ${build.channel} releases yet. Showing your installed version.`}
             </p>
-          </div>
+          )}
           <LocalNotes version={build.version} />
         </div>
       )}
