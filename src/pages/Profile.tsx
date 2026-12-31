@@ -8,7 +8,7 @@ export function Profile() {
           <h1 className="text-xl font-bold text-cova-text">Profile</h1>
           <p className="text-sm text-cova-textMuted mt-1">Manage your local profile name, email, and avatar.</p>
         </div>
-        <AccountSection showPasswordChange={false} />
+        <AccountSection />
       </div>
     </div>
   );
