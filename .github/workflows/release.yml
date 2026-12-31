@@ -22,7 +22,7 @@ jobs:
       - name: Validate release tag
         shell: bash
         run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta(\.[0-9]+)?)?$ ]]; then
             echo "::error::Provide an existing version tag, for example v1.2.3-beta."
             exit 1
           fi
@@ -48,6 +48,7 @@ jobs:
       - run: npm run lint
       - run: node scripts/persistence-regression.mjs
       - run: node scripts/wallet-tracker-separation.mjs
+      - run: node --experimental-strip-types scripts/update-channels.mjs
       - run: GITHUB_SHA="$(git rev-parse HEAD)" npm run build
         env:
           COVA_RELEASE_TAG: ${{ env.TAG }}
@@ -64,6 +65,8 @@ jobs:
           packages: "platform-tools build-tools;36.0.0 platforms;android-36"
 
       - run: npx cap sync android
+        env:
+          COVA_VERSION_NAME: ${{ steps.android_version.outputs.versionName }}
 
       - name: Decode release keystore
         id: keystore
@@ -137,7 +140,20 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           BADGING=$("$TOOLS/aapt" dump badging "$APK_PATH")
           PACKAGE=$(grep '^package:' <<< "$BADGING")
-          grep -Fq "name='com.cova.vault'" <<< "$PACKAGE"
+          if [[ "$TAG" == *-* ]]; then
+            APP_ID=com.cova.vault.beta
+            APP_LABEL='Cova Beta'
+            APK_NAME="app-CovaBeta-$TAG.apk"
+          else
+            APP_ID=com.cova.vault
+            APP_LABEL='Cova Vault'
+            APK_NAME="app-CovaVault-$TAG.apk"
+          fi
+          grep -Fq "name='$APP_ID'" <<< "$PACKAGE"
+          grep -Fxq "application-label:'$APP_LABEL'" <<< "$BADGING"
+          unzip -p "$APK_PATH" assets/capacitor.config.json |
+            jq -e --arg id "$APP_ID" --arg label "$APP_LABEL" '.appId == $id and .appName == $label' >/dev/null
+          echo "APP_LABEL=$APP_LABEL" >> "$GITHUB_ENV"
           grep -Fq "versionCode='$EXPECTED_CODE'" <<< "$PACKAGE"
           grep -Fq "versionName='$EXPECTED_NAME'" <<< "$PACKAGE"
           if grep -q '^application-debuggable' <<< "$BADGING"; then
@@ -152,7 +168,8 @@ jobs:
             echo "::error::Missing or mismatched release signer. See docs/android-release-signing.md."
             exit 1
           fi
-          cp "$APK_PATH" "app-CovaVault-$TAG.apk"
+          cp "$APK_PATH" "$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         shell: bash
@@ -190,15 +207,19 @@ jobs:
           RELEASE_FLAGS=()
           if [[ "$TAG" == *-* ]]; then RELEASE_FLAGS+=(--prerelease); fi
           {
-            echo "Cova Vault $TAG"
+            echo "$APP_LABEL $TAG"
             echo ""
             echo "$CHANGELOG"
             echo ""
-            echo "Already using a debug-signed beta? Keep it installed. An APK signed with a different key cannot update it in place. Older version 1 backups need the original vault. Verify migration before removing any app data."
+            if [[ "$APP_LABEL" == "Cova Beta" ]]; then
+              echo "Cova Beta installs alongside Cova Vault with its own empty vault on first install. Keep any older beta named Cova Vault installed. Its data stays there. Version 1 backups need the original vault."
+            else
+              echo "Keep any older beta named Cova Vault installed. An APK signed with a different key cannot update it in place. Version 1 backups need the original vault."
+            fi
             echo ""
             echo "Downloads"
-            echo "- app-CovaVault-$TAG.apk for Android"
+            echo "- $APK_NAME for Android"
             echo "- cova-vault.zip for the web"
           } > release-notes.md
-          gh release create "$TAG" --verify-tag --title "Cova $TAG" -F release-notes.md \
-            "${RELEASE_FLAGS[@]}" cova-vault.zip "app-CovaVault-$TAG.apk"
+          gh release create "$TAG" --verify-tag --title "$APP_LABEL $TAG" -F release-notes.md \
+            "${RELEASE_FLAGS[@]}" cova-vault.zip "$APK_NAME"
