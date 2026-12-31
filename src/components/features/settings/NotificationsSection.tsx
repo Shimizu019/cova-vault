@@ -10,6 +10,7 @@ import {
   type NotificationPermissionState,
 } from '@lib/notifications/notifications';
 import { Capacitor } from '@capacitor/core';
+import { APP_NAME } from '@lib/appName';
 
 const STATUS_LABEL: Record<NotificationPermissionState, string> = {
   granted: 'Allowed',
@@ -44,7 +45,7 @@ export function NotificationsSection() {
       addToast('Notifications allowed', 'success');
     } else if (result === 'denied') {
       updateSettings({ notifications: false });
-      addToast('Notifications blocked. Enable them in your device Settings → Apps → Cova Vault.', 'error');
+      addToast(`Notifications blocked. Enable them in your device Settings → Apps → ${APP_NAME}.`, 'error');
     } else {
       addToast('Notifications are not available on this platform.', 'info');
     }
@@ -55,7 +56,7 @@ export function NotificationsSection() {
       addToast('Allow notifications first so Cova can send them.', 'info');
       return;
     }
-    const ok = await sendNotification('Cova Vault', 'Notifications are working. This is a test message.');
+    const ok = await sendNotification(APP_NAME, 'Notifications are working. This is a test message.');
     addToast(ok ? 'Test notification sent' : 'Could not send the test notification.', ok ? 'success' : 'error');
   };
 
