@@ -14,7 +14,9 @@ public class MainActivity extends BridgeActivity {
         }
         registerPlugin(SensitiveClipboardPlugin.class);
         registerPlugin(BackupPickerPlugin.class);
+        registerPlugin(BackupSearchPlugin.class);
         registerPlugin(VaultPinPlugin.class);
+        registerPlugin(VaultStoragePlugin.class);
         registerPlugin(CovaWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
