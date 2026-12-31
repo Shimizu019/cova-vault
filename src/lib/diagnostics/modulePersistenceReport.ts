@@ -274,7 +274,7 @@ export async function seedModuleTestItems(): Promise<SeedReport> {
     const credFolder = creds.addFolder(`${token}-cred-folder`, 'credentials');
     created.push(`folder ${credFolder.id}`);
 
-    const cred = creds.addCredential({
+    const cred = await creds.addCredential({
       name: `${token}-credential`,
       username: 'diag-user',
       password: 'synthetic-placeholder',
