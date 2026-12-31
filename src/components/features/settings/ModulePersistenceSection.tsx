@@ -1,154 +1,45 @@
-/**
- * Per-module persistence diagnostics UI.
- *
- * Drives the three-phase, per-module probe defined in
- * `@lib/diagnostics/modulePersistenceReport` and renders the
- * Write / Read / Decrypt / Rehydrate / Display matrix for each module:
- *
- *   Auth, Credentials, Notes, Tasks, PeraLog, Savings, Folders, Favorites,
- *   Calendar/Schedule
- *
- * Every stage is reported as pass / fail / skip, and each module gets a verdict
- * that distinguishes the three failure classes the user asked for:
- *   - "data was never saved"           → never-saved / lost-at-rest
- *   - "saved but not rehydrated"       → not-rehydrated / decrypt-failed
- *   - "rehydrated but UI shows nothing"→ not-displayed
- *
- * No secrets are ever rendered: only counts, key names, byte sizes and hashes.
- */
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Activity, AlertTriangle, CheckCircle2, CircleSlash, Download, Lock, XCircle } from 'lucide-react';
+/** Developer diagnostics for seeding test data and verifying it at rest after restart. */
+import { useEffect, useState } from 'react';
+import { Activity, AlertTriangle, Lock } from 'lucide-react';
 import { Button } from '@components/ui/Button';
 import { useUIStore } from '@store';
-import { getBuildInfo } from '@lib/buildInfo';
 import { isVaultUnlocked } from '@lib/crypto/vaultStorage';
-import { getHydrationDiagnostics, type HydrationDiagnostic } from '@lib/crypto/encryptedStorage';
-import { getDerivedCounts } from '@lib/storage/vaultPersistence';
 import {
   MODULE_LABELS,
   MODULE_ORDER,
-  MODULE_STORE_KEYS,
   runPhaseA,
   runPhaseB,
-  runPhaseC,
   readModuleSnapshot,
-  summarizeReports,
-  type ModuleReport,
   type ModuleSnapshot,
-  type ModuleStage,
-  type ModuleVerdict,
   type PhaseAResult,
   type PhaseBResult,
-  type StageStatus,
 } from '@lib/diagnostics/modulePersistenceReport';
 
-/** Copy shown next to each verdict so the failure class is unambiguous. */
-const VERDICT_TEXT: Record<ModuleVerdict, string> = {
-  ok: 'Saved, survived restart, decrypted, rehydrated, displayed.',
-  'never-saved': 'DATA WAS NEVER SAVED — the store never wrote to native storage.',
-  'lost-at-rest': 'DATA LOST AT REST — it was on disk after saving but is gone after the restart.',
-  'decrypt-failed': 'DECRYPTION FAILED — bytes are on disk but the unlock key cannot read them.',
-  'not-rehydrated': 'SAVED BUT NOT REHYDRATED — data exists in native storage yet never reached the live store.',
-  'not-displayed': 'REHYDRATED BUT NOT DISPLAYED — the store holds the data but the UI count is zero.',
-  locked: 'Vault is locked — unlock and re-run Phase C.',
-};
-
-const VERDICT_TONE: Record<ModuleVerdict, string> = {
-  ok: 'text-emerald-400',
-  'never-saved': 'text-red-400',
-  'lost-at-rest': 'text-red-400',
-  'decrypt-failed': 'text-red-400',
-  'not-rehydrated': 'text-amber-400',
-  'not-displayed': 'text-amber-400',
-  locked: 'text-cova-textMuted',
-};
-
-function StageMark({ status }: { status: StageStatus }) {
-  if (status === 'pass') return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-label="pass" />;
-  if (status === 'fail') return <XCircle className="w-3.5 h-3.5 text-red-400" aria-label="fail" />;
-  return <CircleSlash className="w-3.5 h-3.5 text-cova-textMuted/60" aria-label="skipped" />;
-}
-
-function StageCell({ stage }: { stage: ModuleStage }) {
-  return (
-    <td className="py-2 px-1 text-center align-middle" title={`${stage.name}: ${stage.detail}`}>
-      <div className="flex flex-col items-center gap-0.5">
-        <StageMark status={stage.status} />
-        <span className="text-[9px] cova-mono uppercase text-cova-textMuted">{stage.name}</span>
-      </div>
-    </td>
-  );
-}
-
-function ModuleReportTable({ reports }: { reports: ModuleReport[] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-cova-textMuted text-left">
-            <th className="py-2 pr-3 font-medium">Module</th>
-            <th className="py-2 px-1 font-medium text-center">Write</th>
-            <th className="py-2 px-1 font-medium text-center">Read</th>
-            <th className="py-2 px-1 font-medium text-center">Decrypt</th>
-            <th className="py-2 px-1 font-medium text-center">Rehydrate</th>
-            <th className="py-2 px-1 font-medium text-center">Display</th>
-          </tr>
-        </thead>
-        <tbody>
-          {reports.map((report) => (
-            <tr key={report.key} className="border-t border-cova-border/50">
-              <td className="py-2 pr-3 align-top">
-                <p className="font-medium text-cova-text">{report.label}</p>
-                <p className="cova-mono text-[10px] text-cova-textMuted break-all mt-0.5">
-                  {report.storeKeys.join(', ')}
-                </p>
-                <p className={`text-[10px] mt-1 leading-relaxed ${VERDICT_TONE[report.verdict]}`}>
-                  {VERDICT_TEXT[report.verdict]}
-                </p>
-                <p className="text-[10px] text-cova-textMuted mt-0.5 break-words">{report.verdictDetail}</p>
-              </td>
-              {report.stages.map((stage) => (
-                <StageCell key={stage.name} stage={stage} />
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 export function ModulePersistenceSection() {
   const { addToast } = useUIStore();
-  const build = getBuildInfo();
   const unlocked = isVaultUnlocked();
 
-  const [running, setRunning] = useState<'A' | 'B' | 'C' | null>(null);
+  const [running, setRunning] = useState<'A' | 'B' | null>(null);
   const [phaseA, setPhaseA] = useState<PhaseAResult | null>(null);
   const [phaseB, setPhaseB] = useState<PhaseBResult | null>(null);
-  const [reports, setReports] = useState<ModuleReport[]>([]);
-  const [summary, setSummary] = useState('');
   const [snapshot, setSnapshot] = useState<ModuleSnapshot | null>(null);
-  const [hydration, setHydration] = useState<HydrationDiagnostic[]>([]);
-  const [derived, setDerived] = useState<Record<string, number>>({});
-
-  const refresh = useCallback(async () => {
-    setSnapshot(await readModuleSnapshot());
-    setHydration(getHydrationDiagnostics());
-    setDerived(getDerivedCounts());
-  }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (running !== null) return;
+    let active = true;
+    void readModuleSnapshot().then((next) => {
+      if (active) setSnapshot(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [running]);
 
   const runA = async () => {
     setRunning('A');
     try {
       const result = await runPhaseA();
       setPhaseA(result);
-      setReports([]);
-      setSummary('');
       addToast(
         result.errors.length === 0
           ? `Phase A: seeded ${result.created.length} test items and logged out`
@@ -159,7 +50,6 @@ export function ModulePersistenceSection() {
       addToast(`Phase A error: ${String(err)}`, 'error');
     } finally {
       setRunning(null);
-      await refresh();
     }
   };
 
@@ -178,50 +68,8 @@ export function ModulePersistenceSection() {
       addToast(`Phase B error: ${String(err)}`, 'error');
     } finally {
       setRunning(null);
-      await refresh();
     }
   };
-
-  const runC = async () => {
-    setRunning('C');
-    try {
-      const result = await runPhaseC();
-      setReports(result);
-      setSummary(summarizeReports(result));
-      const failed = result.filter((r) => r.verdict !== 'ok');
-      addToast(
-        failed.length === 0
-          ? 'Phase C: all modules passed Write → Read → Decrypt → Rehydrate → Display'
-          : `Phase C: ${failed.length} module(s) failed — see verdicts`,
-        failed.length === 0 ? 'success' : 'error',
-      );
-    } catch (err) {
-      addToast(`Phase C error: ${String(err)}`, 'error');
-    } finally {
-      setRunning(null);
-      await refresh();
-    }
-  };
-
-  const handleCopySummary = async () => {
-    const payload = {
-      build: `${build.tag} #${build.commitShort}`,
-      summary,
-      phaseA,
-      phaseB,
-      reports,
-      hydration,
-      derived,
-    };
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-      addToast('Module report copied to clipboard (no secrets included)', 'success');
-    } catch {
-      addToast('Could not copy module report', 'error');
-    }
-  };
-
-  const zeroModules = reports.filter((r) => r.verdict !== 'ok');
 
   return (
     <>
@@ -376,7 +224,7 @@ export function ModulePersistenceSection() {
                 auth hash present while locked: {phaseB.authIntact ? 'yes ✓' : 'no ✗'}
               </p>
               <p className="text-[11px] text-amber-400">
-                Now unlock the vault and run Phase C.
+                Unlock the vault and check the test items in each module.
               </p>
             </div>
           )}
