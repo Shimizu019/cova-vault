@@ -7,6 +7,7 @@ import { Input, Label } from '@components/ui/Input';
 import { useSettingsStore, useUIStore } from '@store';
 import { formatDate } from '@lib/utils';
 import { changeMasterPassword } from '@lib/auth/passwordChange';
+import { MasterPasswordRequired } from '@lib/auth/vaultPin';
 import { isFirstTime, validateNewPassword } from '@lib/auth/authStorage';
 import { PinSettings } from './PinSettings';
 import { unlockMethod } from '@lib/crypto/vaultStorage';
@@ -71,6 +72,7 @@ export function SecuritySection() {
   const { settings, updateSettings } = useSettingsStore();
   const { addToast } = useUIStore();
   const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordErr, setPasswordErr] = useState<string | null>(null);
@@ -99,20 +101,24 @@ export function SecuritySection() {
     e.preventDefault();
     if (pinBusy || isSavingPassword) return;
     setPasswordErr(null);
+    if (!firstTime && !currentPassword) return setPasswordErr('Enter your current master password.');
     const invalid = validateNewPassword(newPassword);
     if (invalid) return setPasswordErr(invalid);
     if (newPassword !== confirmPassword) return setPasswordErr('Passwords do not match');
 
     setIsSavingPassword(true);
     try {
-      await changeMasterPassword(newPassword);
+      await changeMasterPassword(newPassword, currentPassword);
       addToast('Master password updated. Please unlock with your new password.', 'success');
       setNewPassword('');
       setConfirmPassword('');
       navigate('/lock', { replace: true });
-    } catch {
-      setPasswordErr('Could not update your password. Check local storage and try again.');
+    } catch (reason) {
+      setPasswordErr(reason instanceof MasterPasswordRequired
+        ? 'Incorrect current master password.'
+        : 'Could not update your password. Check local storage and try again.');
     } finally {
+      setCurrentPassword('');
       setIsSavingPassword(false);
     }
   };
@@ -120,6 +126,7 @@ export function SecuritySection() {
   function closePasswordForm() {
     if (isSavingPassword) return;
     setEditingPassword(false);
+    setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
     setPasswordErr(null);
@@ -133,6 +140,14 @@ export function SecuritySection() {
           ? 'Set your own master password before adding a PIN. Keep it safe as there is no email recovery.'
           : 'Changing your master password removes PIN unlock. You can add a new PIN after unlocking again.'}
       </p>
+      {!firstTime && (
+        <div>
+          <Label htmlFor="security-current-password" required>Current master password</Label>
+          <Input id="security-current-password" type="password" required data-initial-focus
+            autoComplete="current-password" disabled={busy} value={currentPassword}
+            onChange={(event) => { setCurrentPassword(event.target.value); setPasswordErr(null); }} />
+        </div>
+      )}
       <div>
         <Label htmlFor="security-new-password" required>New password</Label>
         <Input id="security-new-password" type="password" required value={newPassword}
