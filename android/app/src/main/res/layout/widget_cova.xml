@@ -4,20 +4,33 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
     android:orientation="vertical"
     android:padding="14dp">
 
+    <ImageView
+        android:id="@+id/widget_lock"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="6dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/cova_lock" />
+
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/widget_brand"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Cova Vault"
-        android:textColor="#9CA3AF"
-        android:textSize="11sp"
+        android:gravity="center"
+        android:text="@string/app_name"
+        android:textColor="#E5E7EB"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <!-- Populated state: totals pushed from the app while unlocked. -->
     <LinearLayout
         android:id="@+id/widget_data"
+        android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
@@ -27,7 +40,6 @@
             android:id="@+id/widget_balance"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="₱0.00"
             android:textColor="#FFFFFF"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -67,13 +79,14 @@
             android:max="100" />
     </LinearLayout>
 
-    <!-- Empty state: nothing published yet — unlock Cova once to fill it. -->
+    <!-- No snapshot is displayed until the user opts in. -->
     <TextView
         android:id="@+id/widget_empty"
+        android:gravity="center"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Open Cova Vault and unlock once to show your wallet, tasks and savings here."
-        android:textColor="#9CA3AF"
+        android:text="@string/widget_empty"
+        android:textColor="#B4BACF"
         android:textSize="12sp" />
 </LinearLayout>
