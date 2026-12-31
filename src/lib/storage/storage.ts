@@ -1,5 +1,5 @@
 import { Preferences } from '@capacitor/preferences';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const isNativePlatform = Capacitor.isNativePlatform();
 const isNative = Capacitor.isPluginAvailable('Preferences') && isNativePlatform;
@@ -14,13 +14,17 @@ function logError(...args: unknown[]) {
   if (DEBUG) console.error('[storage]', ...args);
 }
 
-// Native Preferences writes are serialized so callers can flush them before
-// locking or closing the vault.
+type Changes = Record<string, string | null>;
+const androidStorage = Capacitor.getPlatform() === 'android'
+  ? registerPlugin<{ commit(options: { changes: Changes }): Promise<void> }>('VaultStorage')
+  : null;
 
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
+  /** Only present when the entire batch can be committed atomically. */
+  commit?(changes: Changes): Promise<void>;
 }
 
 interface NativeStorageLike extends StorageLike {
@@ -51,12 +55,22 @@ function createNativeAdapter(): NativeStorageLike {
   const cache = new Map<string, string>();
   const inFlight = new Set<Promise<void>>();
 
-  const track = (write: Promise<void>): Promise<void> => {
+  const track = (write: Promise<void>) => {
     inFlight.add(write);
-    void write.catch(() => undefined).finally(() => inFlight.delete(write));
+    const settled = () => inFlight.delete(write);
+    void write.then(settled, settled);
     return write;
   };
 
+  // Publish values to the synchronous read cache only after the device accepts them.
+  const commit = androidStorage && ((changes: Changes) => track(
+    androidStorage.commit({ changes }).then(() => {
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) cache.delete(key);
+        else cache.set(key, value);
+      }
+    })
+  ));
   const adapter: NativeStorageLike = {
     cacheItem: (key, value) => {
       cache.set(key, value);
@@ -72,47 +86,13 @@ function createNativeAdapter(): NativeStorageLike {
       log('getItem(native:cache)', key, 'miss, returning null');
       return null;
     },
-    setItem: (key, value) => {
-      // Update the read cache first so immediate reads see the new value.
-      const previous = cache.get(key);
-      cache.set(key, value);
-      log('setItem(native)', key, `${value.length} chars`, 'writing');
-
-      // Write DIRECTLY — no serialization queue. A queued write could still be
-      // pending when Android kills the process (swipe-away / force-close), which
-      // would silently lose the record. Rejections are propagated to the caller
-      // instead of being swallowed, so a failed write can never be mistaken for
-      // a successful save.
-      const write = (async () => {
-        try {
-          await Preferences.set({ key, value });
-        } catch (error) {
-          if (cache.get(key) === value) {
-            if (previous === undefined) cache.delete(key);
-            else cache.set(key, previous);
-          }
-          throw error;
-        }
-        log('setItem(native)', key, 'SUCCESS');
-      })();
-
-      return track(write);
-    },
-    removeItem: (key) => {
-      const previous = cache.get(key);
-      cache.delete(key);
-      log('removeItem(native)', key, 'removing');
-      const write = (async () => {
-        try {
-          await Preferences.remove({ key });
-        } catch (error) {
-          if (!cache.has(key) && previous !== undefined) cache.set(key, previous);
-          throw error;
-        }
-        log('removeItem(native)', key, 'SUCCESS');
-      })();
-      return track(write);
-    },
+    commit: commit ?? undefined,
+    setItem: (key, value) => commit
+      ? commit({ [key]: value })
+      : track(Preferences.set({ key, value }).then(() => { cache.set(key, value); })),
+    removeItem: (key) => commit
+      ? commit({ [key]: null })
+      : track(Preferences.remove({ key }).then(() => { cache.delete(key); })),
   };
 
   nativeAdapterFlush = async () => {
@@ -132,7 +112,9 @@ export function getStorage(): StorageLike {
 }
 
 export async function initStorage(): Promise<void> {
-  if (isNativePlatform && !isNative) throw new Error('Vault storage is unavailable on this device.');
+  if ((isNativePlatform && !isNative) || (androidStorage && !Capacitor.isPluginAvailable('VaultStorage'))) {
+    throw new Error('Vault storage is unavailable on this device.');
+  }
   if (!isNative) {
     log('initStorage: web platform, skipping');
     return;
