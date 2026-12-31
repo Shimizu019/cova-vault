@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Center the shield within the adaptive mask, accounting for the artwork's bottom padding. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/cova_lock"
+    android:insetLeft="9%"
+    android:insetTop="14%"
+    android:insetRight="9%"
+    android:insetBottom="7.4%" />
