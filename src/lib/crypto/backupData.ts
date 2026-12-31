@@ -7,6 +7,7 @@ import {
   useTaskStore,
   useWalletStore,
 } from '@store';
+import { clearedBackupHistory } from './backupLocation';
 
 /** Build a consistent snapshot of every user-facing vault store for export. */
 export function getBackupData() {
@@ -26,7 +27,7 @@ export function getBackupData() {
     },
     savings: useSavingsStore.getState().goals,
     activities: useActivityStore.getState().activities,
-    settings: useSettingsStore.getState().settings,
+    settings: { ...useSettingsStore.getState().settings, ...clearedBackupHistory },
     user: useSettingsStore.getState().user,
   };
 }
