@@ -1,16 +1,15 @@
 # Android release signing — Cova Vault
 
-Android replaces an installed app with a new APK only when **all three** of these
-match:
+## Android app identities
 
-| Requirement | Cova Vault value |
-| ----------- | ---------------- |
-| applicationId | `com.cova.vault` (never change it) |
-| versionCode | strictly greater than the installed build |
-| signing certificate | identical to the installed build |
+| Build | Launcher name | Application ID |
+| --- | --- | --- |
+| Stable | Cova Vault | `com.cova.vault` |
+| Prerelease or local development | Cova Beta | `com.cova.vault.beta` |
 
-If any one of them differs, Android reports the app already exists /
-`INSTALL_FAILED_UPDATE_INCOMPATIBLE` and the install is refused.
+These are separate installations with independent app data. The Java namespace
+remains `com.cova.vault` for both. For an update within either app, keep its
+application ID and signing certificate and increase the version code.
 
 ## Why releases used to fail to update
 
@@ -89,7 +88,7 @@ The `Release` workflow (`.github/workflows/release.yml`):
    `COVA_REQUIRE_RELEASE_SIGNING=1`, so Gradle refuses to build a release when
    the signing values or the version code are missing.
 4. `Verify APK identity` reads the built APK and fails the job unless the
-   applicationId is `com.cova.vault`, the versionCode/versionName match the tag,
+   Android and Capacitor identities match the tag's app, the versionCode/versionName match the tag,
    `apksigner` accepts the signature, the `ANDROID_RELEASE_CERT_SHA256` variable
    is present, and the signer certificate matches that pinned fingerprint.
 5. `Create GitHub Release` only runs when all of the above succeeded, so an
@@ -97,19 +96,30 @@ The `Release` workflow (`.github/workflows/release.yml`):
 
 ## Version code scheme
 
-`versionCode = major * 10000 + minor * 100 + patch`
+`versionCode = (major * 10000 + minor * 100 + patch) * 1000 + offset`
 
-- `0.1.8-beta` → `108`
-- `0.1.9-beta` → `109`
-- `0.2.0` → `200`
-- `1.0.0` → `10000`
+Each numeric component ranges from 0 to 99. Use plain decimal numbers without
+leading zeros. The first beta has offset 0, numbered betas use 1 through 998,
+and stable uses 999. Increase the patch before starting another beta series.
 
-This is monotonic, so it always increases across releases, including across minor
-versions (a bare patch-based scheme would reset to `0` at `0.2.0` and break
-updates). An explicit `COVA_VERSION_CODE` environment variable or
-`-PcovaVersionCode=` Gradle property still overrides the derived value.
+| Version | Android code |
+| --- | ---: |
+| `0.2.3-beta` | 203000 |
+| `0.2.3-beta.1` | 203001 |
+| `0.2.3-beta.2` | 203002 |
+| `0.2.3` | 203999 |
+| `0.2.4-beta` | 204000 |
+
+Earlier APKs keep their original codes. Use the resolver for new releases and
+check the code against the last distributed build of the same application ID.
 
 ## Local builds
+
+An unversioned local build targets Cova Beta. For a versioned build, set
+`COVA_VERSION_NAME` before **all three** steps, `npm run build`, `npx cap sync android`
+and Gradle. A plain numeric version such as `1.0.0` selects Cova Vault.
+Use the same version in the release tag and version name. Rebuild and sync
+when changing targets to avoid packaging stale web assets.
 
 - `./gradlew assembleDebug` — debug-signed for local development
   (`versionName 0.0.0-dev`, `versionCode 1`).
@@ -118,6 +128,13 @@ updates). An explicit `COVA_VERSION_CODE` environment variable or
   release build produces an unsigned APK that cannot be installed.
 
 ## Protect existing beta installations
+
+Older betas named Cova Vault (including v0.2.2-beta) used the stable ID.
+Installing Cova Beta leaves that app in place and starts a separate vault.
+It never imports records or unlock credentials automatically. If the old
+installation supports version 2 backups, export an encrypted backup there,
+create the destination vault, then import into it and verify the records.
+Import replaces the destination records and profile.
 
 The published v0.2.1-beta APK for com.cova.vault has version code 201 and a debug certificate. Its SHA-256 fingerprint is fb4d807d85d70c0381e977f24de53c36b033dfb512e813fb336555a59b49a0c4. Compare the actual installed APK with the candidate before attempting an upgrade. A new release key cannot update this debug build in place.
 
