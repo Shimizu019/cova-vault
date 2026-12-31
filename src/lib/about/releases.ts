@@ -5,11 +5,14 @@
  * endpoint, and how to compare semantic versions. Used by both
  * "Check for updates" (About page) and "What's new" (changelog page).
  */
+import type { BuildInfo } from '../buildInfo';
+
+type ReleaseChannel = BuildInfo['channel'];
 
 export const REPO_OWNER = 'Shimizu019';
 export const REPO_NAME = 'cova-vault';
 const RELEASES_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
-export const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
+const RELEASES_PAGE = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
 
 export interface ReleaseInfo {
   tagName: string;
@@ -36,6 +39,15 @@ export function normalizeVersion(v: string): string {
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-beta(?:\.(\d+))?)?$/;
 
+function channelOfTag(tag: string): ReleaseChannel | null {
+  if (!tag.startsWith('v') || !VERSION.test(tag.slice(1))) return null;
+  return tag.includes('-beta') ? 'beta' : 'stable';
+}
+
+export function isReleaseBuild(build: Pick<BuildInfo, 'tag' | 'version' | 'channel'>): boolean {
+  return build.tag === `v${build.version}` && channelOfTag(build.tag) === build.channel;
+}
+
 function toParts(v: string): number[] {
   const version = normalizeVersion(v);
   const match = VERSION.exec(version);
@@ -58,37 +70,55 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-export function selectLatestRelease(payload: unknown, includeBeta: boolean): ReleaseInfo {
-  let latest: ReleaseInfo | undefined;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function hasChannelApk(assets: unknown, tag: string, channel: ReleaseChannel): boolean {
+  // Older -beta releases shipped the stable package. Only the verified, separate
+  // com.cova.vault.beta build is published under the CovaBeta filename.
+  const product = channel === 'beta' ? 'CovaBeta' : 'CovaVault';
+  const filename = `app-${product}-${tag}.apk`;
+  return Array.isArray(assets) && assets.some((asset: unknown) =>
+    isRecord(asset) && asset.name === filename && asset.state === 'uploaded'
+    && typeof asset.size === 'number' && asset.size > 0,
+  );
+}
+
+export function selectLatestRelease(payload: unknown, channel: ReleaseChannel): ReleaseInfo | null {
   if (!Array.isArray(payload)) throw new Error('Invalid release list');
+  let latest: ReleaseInfo | null = null;
   for (const item of payload) {
-    if (!item || typeof item !== 'object' || item.draft !== false) continue;
+    if (!isRecord(item) || item.draft !== false) continue;
     const tag = item.tag_name;
-    if (typeof tag !== 'string' || !VERSION.test(normalizeVersion(tag))) continue;
-    // Some older beta tags were published without GitHub's prerelease flag.
-    if (typeof item.prerelease !== 'boolean') continue;
-    if (!includeBeta && (item.prerelease || tag.includes('-beta'))) continue;
-    if (item.prerelease && !tag.includes('-beta')) continue;
+    if (typeof tag !== 'string' || channelOfTag(tag) !== channel) continue;
+    if (item.prerelease !== (channel === 'beta')) continue;
+    if (!hasChannelApk(item.assets, tag, channel)) continue;
     if (!latest || compareVersions(tag, latest.tagName) > 0) latest = parseRelease(item);
   }
-  if (!latest) throw new Error('No supported release found');
   return latest;
 }
 
-export async function fetchLatestRelease(installedVersion: string, timeoutMs = 12000): Promise<ReleaseInfo> {
-  const includeBeta = installedVersion.includes('-beta');
+export async function fetchLatestRelease(channel: ReleaseChannel, timeoutMs = 12000): Promise<ReleaseInfo | null> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(RELEASES_API, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: controller.signal,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-    if (!res.ok) throw new Error(`GitHub API responded with ${res.status}`);
-    return selectLatestRelease(await res.json(), includeBeta);
+    let latest: ReleaseInfo | null = null;
+    // One channel can fill an entire page. Keep every request on our repository.
+    for (let page = 1; ; page++) {
+      const res = await fetch(`${RELEASES_API}&page=${page}`, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`GitHub API responded with ${res.status}`);
+      const candidate = selectLatestRelease(await res.json(), channel);
+      if (candidate && (!latest || compareVersions(candidate.tagName, latest.tagName) > 0)) latest = candidate;
+      if (!res.headers.get('link')?.includes('rel="next"')) return latest;
+    }
   } finally {
-    window.clearTimeout(timer);
+    clearTimeout(timer);
   }
 }
