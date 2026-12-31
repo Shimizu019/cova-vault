@@ -1,8 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Cova Vault</string>
-    <string name="title_activity_main">Cova Vault</string>
-    <string name="package_name">com.cova.vault</string>
-    <string name="custom_url_scheme">com.cova.vault</string>
-    <string name="widget_description">Wallet balance, open tasks and savings progress</string>
+    <string name="title_activity_main">@string/app_name</string>
+    <string name="custom_url_scheme">@string/package_name</string>
+    <string name="widget_description">Wallet cards, spending, tasks, schedule, calendar or overview</string>
+    <string name="widget_empty">Tap to unlock and choose a widget view in Settings.</string>
+    <string name="widget_hide">Hide wallet balances</string>
+    <string name="widget_reveal">Show wallet balances</string>
+    <string name="widget_empty_wallet">Tap to add your first wallet</string>
+    <string name="widget_wallet_stack">Wallet cards. Swipe up or down to change wallets.</string>
+    <plurals name="widget_open_tasks">
+        <item quantity="one">%d open task</item>
+        <item quantity="other">%d open tasks</item>
+    </plurals>
 </resources>
