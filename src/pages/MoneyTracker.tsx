@@ -7,7 +7,8 @@ import { Modal } from '@components/ui/Modal';
 import { ConfirmDialog } from '@components/ui/ConfirmDialog';
 import { EmptyState } from '@components/ui/Card';
 import { useWalletStore, useUIStore } from '@store';
-import { formatPHP, formatDate } from '@lib/utils';
+import { localDay } from '@lib/calendar';
+import { formatPHP, formatDate, toLocalDateString } from '@lib/utils';
 
 const EXPENSE_CATS = ['Food', 'Transportation', 'School', 'Bills', 'Shopping', 'Entertainment', 'Health', 'Other'];
 
@@ -24,7 +25,7 @@ export function MoneyTracker() {
   const [dWalletId, setDWalletId] = useState(wallets[0]?.id ?? '');
   const [dCat, setDCat] = useState(EXPENSE_CATS[0]);
   const [dNote, setDNote] = useState('');
-  const [dDate, setDDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dDate, setDDate] = useState(() => toLocalDateString(new Date()));
   const [dTime, setDTime] = useState(new Date().toTimeString().slice(0, 5));
 
   const [srch, setSrch] = useState('');
@@ -32,47 +33,46 @@ export function MoneyTracker() {
   const [fWallet, setFWallet] = useState('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const month = now.toISOString().slice(0, 7);
+  const today = toLocalDateString(new Date());
+  const month = today.slice(0, 7);
 
   // Wallet Tracker shows only tracker-tagged expenses. Wallet-only spending
   // (source: 'wallet') never appears here, and tracker expenses never touch
   // wallet balances — the features are fully independent.
-  const expenseRecords = records.filter((r) => r.type === 'expense' && r.source === 'tracker');
+  const expenseRecords = useMemo(() => records.filter((r) => r.type === 'expense' && r.source === 'tracker'), [records]);
+  // The breakdown percentages use this month's total. Keep the full list for history.
+  const monthRecords = useMemo(() => expenseRecords.filter((r) => r.date.startsWith(month)), [expenseRecords, month]);
 
-  const todayExp = expenseRecords
+  const todayExp = monthRecords
     .filter((r) => r.date === today)
-    .reduce((sum, r) => sum + r.amount, 0);
+    .reduce((sum, r) => sum + Math.round(r.amount * 100), 0) / 100;
 
-  const monthExp = expenseRecords
-    .filter((r) => r.date.startsWith(month))
-    .reduce((sum, r) => sum + r.amount, 0);
+  const monthExp = monthRecords.reduce((sum, r) => sum + Math.round(r.amount * 100), 0) / 100;
 
   const byCat = useMemo(() => {
     const map = new Map<string, number>();
-    expenseRecords.forEach((r) => {
-      map.set(r.category, (map.get(r.category) ?? 0) + r.amount);
+    monthRecords.forEach((r) => {
+      map.set(r.category, (map.get(r.category) ?? 0) + Math.round(r.amount * 100));
     });
     const entries = Array.from(map.entries());
     entries.sort((a, b) => b[1] - a[1]);
-    return entries.map(([category, amount]) => ({ category, amount }));
-  }, [expenseRecords]);
+    return entries.map(([category, cents]) => ({ category, amount: cents / 100 }));
+  }, [monthRecords]);
 
   const byWallet = useMemo(() => {
-    const map = new Map<string, { name: string; amount: number }>();
-    expenseRecords.forEach((r) => {
+    const map = new Map<string, { name: string; cents: number }>();
+    monthRecords.forEach((r) => {
       // Tracker entries without an associated wallet are excluded from the breakdown.
       if (!r.walletId) return;
       const wallet = wallets.find((w) => w.id === r.walletId);
-      const entry = map.get(r.walletId) ?? { name: wallet?.name ?? 'Unknown', amount: 0 };
-      entry.amount += r.amount;
+      const entry = map.get(r.walletId) ?? { name: wallet?.name ?? 'Unknown', cents: 0 };
+      entry.cents += Math.round(r.amount * 100);
       map.set(r.walletId, entry);
     });
     const entries = Array.from(map.entries());
-    entries.sort((a, b) => b[1].amount - a[1].amount);
-    return entries.map(([id, val]) => ({ id, ...val }));
-  }, [expenseRecords, wallets]);
+    entries.sort((a, b) => b[1].cents - a[1].cents);
+    return entries.map(([id, val]) => ({ id, name: val.name, amount: val.cents / 100 }));
+  }, [monthRecords, wallets]);
 
   const filtered = useMemo(() => {
     return expenseRecords.filter((r) => {
@@ -121,8 +121,9 @@ export function MoneyTracker() {
     setDWalletId(wallets[0]?.id ?? '');
     setDCat(EXPENSE_CATS[0]);
     setDNote('');
-    setDDate(new Date().toISOString().split('T')[0]);
-    setDTime(new Date().toTimeString().slice(0, 5));
+    const now = new Date();
+    setDDate(toLocalDateString(now));
+    setDTime(now.toTimeString().slice(0, 5));
   };
 
   return (
@@ -159,7 +160,7 @@ export function MoneyTracker() {
           </select>
         </div>
         {byCat.length === 0 ? (
-          <p className="text-xs text-cova-textMuted text-center py-4">No category spending yet.</p>
+          <p className="text-xs text-cova-textMuted text-center py-4">No category spending this month.</p>
         ) : (
           <div className="divide-y divide-cova-border">
             {byCat.map(({ category, amount }) => {
@@ -187,7 +188,7 @@ export function MoneyTracker() {
           </select>
         </div>
         {byWallet.length === 0 ? (
-          <p className="text-xs text-cova-textMuted text-center py-4">No wallet spending yet.</p>
+          <p className="text-xs text-cova-textMuted text-center py-4">No wallet spending this month.</p>
         ) : (
           <div className="divide-y divide-cova-border">
             {byWallet.map(({ id, name, amount }) => {
@@ -249,7 +250,7 @@ export function MoneyTracker() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-cova-text truncate">{record.description}</p>
                       <p className="text-xs text-cova-textMuted truncate">
-                        {record.category}{wallet ? ` • ${wallet.name}` : ''} • {formatDate(record.date)} {record.time}
+                        {record.category}{wallet ? ` • ${wallet.name}` : ''} • {formatDate(localDay(record.date))} {record.time}
                       </p>
                     </div>
                   </div>
