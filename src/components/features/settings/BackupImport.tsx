@@ -1,39 +1,25 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload } from 'lucide-react';
-import { Button } from '@components/ui/Button';
+import { TriangleAlert } from 'lucide-react';
 import { Input, Label } from '@components/ui/Input';
 import { Modal } from '@components/ui/Modal';
-import { decryptBackup, readBackup, type BackupFile } from '@lib/crypto/backup';
+import { decryptBackup, type BackupFile } from '@lib/crypto/backup';
 import { restoreBackup } from '@lib/crypto/restoreBackup';
-import { beginFilePicker } from '@lib/storage/filePicker';
-import { useUIStore } from '@store';
 
-export function BackupImport() {
+interface Props {
+  backup: BackupFile;
+  onClose: () => void;
+}
+
+export function BackupImport({ backup, onClose }: Props) {
   const navigate = useNavigate();
-  const input = useRef<HTMLInputElement>(null);
-  const finishPicker = useRef<(() => void) | null>(null);
-  const [backup, setBackup] = useState<BackupFile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
-
-  async function choose(file?: File) {
-    finishPicker.current?.();
-    if (!file) return;
-    setBusy(true);
-    setError('');
-    try {
-      setBackup(await readBackup(file));
-    } catch {
-      useUIStore.getState().addToast('Choose a valid encrypted Cova backup file.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!backup || busy) return;
+    if (!confirmed || busy) return;
     setBusy(true);
     setError('');
     const password = new FormData(event.currentTarget).get('password');
@@ -58,47 +44,37 @@ export function BackupImport() {
   }
 
   return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        aria-label="Encrypted backup file"
-        onChange={event => {
-          void choose(event.target.files?.[0]);
-          event.target.value = '';
-        }}
-      />
-      <Button variant="secondary" disabled={busy} onClick={() => {
-        finishPicker.current?.();
-        finishPicker.current = beginFilePicker();
-        if (input.current) input.current.oncancel = finishPicker.current;
-        input.current?.click();
-      }}>
-        <Upload className="w-4 h-4" /> Import
-      </Button>
-      <Modal isOpen={!!backup} title="Restore backup" size="sm" onClose={() => !busy && setBackup(null)}>
-        <form onSubmit={submit} className="space-y-4">
-          <p className="text-sm text-cova-text break-all">{backup?.name}</p>
-          <p className="text-sm text-cova-textSecondary">
-            This replaces your vault records and profile, turns off the home screen widget and locks Cova.
-            Your current master password and PIN stay the same. Save a copy of your current vault first.
-          </p>
-          {backup?.needsPassword && (
-            <div>
-              <Label htmlFor="backup-password">Master password when this backup was created</Label>
-              <Input id="backup-password" name="password" type="password" autoComplete="off"
-                required disabled={busy} data-initial-focus />
-            </div>
-          )}
-          {error && <p role="alert" className="text-sm text-cova-danger">{error}</p>}
-          <div className="flex flex-wrap-reverse justify-end gap-2">
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => setBackup(null)}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? 'Restoring…' : 'Restore and lock'}</Button>
+    <Modal isOpen title="Review restore" size="sm" overlayClassName="bk-modal" onClose={() => !busy && onClose()}>
+      <form onSubmit={submit} className="bk-dialog">
+        <b>{backup.name}</b>
+        <div className="bk-warning">
+          <TriangleAlert size={20} />
+          <div>
+            <b>This will replace your vault records and profile.</b>
+            <p>Save a copy of your current vault first. Restoring turns off the home screen widget and locks Cova.
+              Your current master password and PIN stay the same.</p>
           </div>
-        </form>
-      </Modal>
-    </>
+        </div>
+        {backup.needsPassword && (
+          <div>
+            <Label htmlFor="backup-password">Master password when this backup was created</Label>
+            <Input id="backup-password" name="password" type="password" autoComplete="off"
+              required disabled={busy} data-initial-focus />
+          </div>
+        )}
+        <label className="bk-consent">
+          <input type="checkbox" required checked={confirmed} disabled={busy}
+            onChange={event => setConfirmed(event.target.checked)} />
+          I understand what this restore will replace.
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <div className="bk-dialog-actions">
+          <button type="button" className="bk-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" className="bk-primary" disabled={busy || !confirmed}>
+            {busy ? 'Restoring…' : 'Restore and lock'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
