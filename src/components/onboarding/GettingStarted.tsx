@@ -38,7 +38,7 @@ const STEP_MESSAGES: Record<Step, { title: string; description: string }> = {
   storage: {
     title: 'Your backups. Your choice.',
     description:
-      'Choose where your backups are saved and select the files you want to restore, whenever you need them. When you export a backup, Android lets you pick the exact folder — Cova never gets broad access to your files.',
+      'Choose where to save your encrypted backups. You can always select a backup file manually when you need to restore it.',
   },
 };
 
@@ -47,9 +47,7 @@ const STEP_MESSAGES: Record<Step, { title: string; description: string }> = {
  * Storage explanation -> existing entry (/lock).
  *
  * Completion is persisted in plain preferences (onboardingState) — readable
- * before unlock. The storage step requests NO permission: backup uses the
- * Android Storage Access Framework picker at export time (BackupPicker
- * plugin), so there is nothing to grant here.
+ * before unlock. Folder and file selection happen only at the user's request.
  */
 export function GettingStarted({ onComplete }: GettingStartedProps) {
   const [currentStep, setCurrentStep] = useState<Step>('welcome');
@@ -242,11 +240,12 @@ export function GettingStarted({ onComplete }: GettingStartedProps) {
             {currentStep === 'storage' && (
               <div className="space-y-3">
                 <div className="rounded-xl border border-cova-border bg-cova-surface p-4 text-left">
-                  <h2 className="mb-2 font-medium text-cova-text">Backups use Android’s file picker</h2>
+                  <h2 className="mb-2 font-medium text-cova-text">Backup and restore</h2>
                   <ul className="space-y-1.5 text-sm text-cova-textSecondary">
-                    <li>• When you export, you choose the exact folder — nothing is scanned or uploaded.</li>
-                    <li>• Cova requests no broad storage or media permission, now or later.</li>
-                    <li>• Restore works the same way: pick your backup file, whenever you need it.</li>
+                    <li>• Choose a backup folder or select a single file.</li>
+                    <li>• Cova only searches the folders you select.</li>
+                    <li>• Searches run only when you start them. Files stay on your device.</li>
+                    <li>• You review and confirm each restore.</li>
                   </ul>
                 </div>
                 <p className="text-center text-sm text-cova-textMuted">Your files stay under your control.</p>
