@@ -57,6 +57,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      injectRegister: false, // main.tsx registers the worker in browsers only.
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png'],
       manifest: {
