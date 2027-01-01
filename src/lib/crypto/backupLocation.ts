@@ -122,6 +122,13 @@ export function recordBackup(result: { filename: string; location: string }): st
   return place;
 }
 
+export function backupFailureMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'LOCATION_UNAVAILABLE') {
+    return 'Cannot save here. Check free space or change the folder in Backup & Export.';
+  }
+  return 'Backup export failed. Make sure the vault is unlocked and storage is available.';
+}
+
 /** True when an export was cancelled by the user in the system file picker. */
 export function isBackupCancelled(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? '');
