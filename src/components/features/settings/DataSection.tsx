@@ -10,7 +10,7 @@ import { flushEncryptedPersistence, pendingStoreWrite } from '@lib/crypto/encryp
 import { purgeVaultData } from '@lib/crypto/vaultStorage';
 import { Capacitor } from '@capacitor/core';
 import { getBackupData } from '@lib/crypto/backupData';
-import { recordBackup, isBackupCancelled, backupEntryPlace, clearedBackupHistory } from '@lib/crypto/backupLocation';
+import { recordBackup, isBackupCancelled, backupFailureMessage, backupEntryPlace, clearedBackupHistory } from '@lib/crypto/backupLocation';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatDateTime, formatRelativeTime } from '@lib/utils';
 import { SmartBackupSearch } from './SmartBackupSearch';
@@ -63,7 +63,7 @@ export function DataSection({ header }: { header: ReactNode }) {
       if (isBackupCancelled(error)) {
         addToast('Backup cancelled', 'info');
       } else {
-        addToast('Backup export failed. Make sure the vault is unlocked and storage is available.', 'error');
+        addToast(backupFailureMessage(error), 'error');
       }
     } finally {
       setExporting(false);
