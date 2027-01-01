@@ -26,7 +26,7 @@ export function Credentials() {
   const allTags = useMemo(() => [...new Set(credentials.flatMap((c) => c.tags))], [credentials]);
 
   const filteredCreds = useMemo(() => {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return credentials.filter((c) => {
       const matchesSearch =
         !q ||
@@ -120,13 +120,19 @@ export function Credentials() {
           <EmptyState
             className="py-6 md:py-20"
             icon={<img src={lockLogo} alt="" className="w-16 h-16 md:w-24 md:h-24 opacity-50" />}
-            title="NO CREDENTIAL HAS FOUND!"
-            description="Start by creating your first credential to keep your passwords safe."
-            action={
+            title={credentials.length ? 'No matching credentials' : 'No credentials yet'}
+            description={credentials.length
+              ? 'Try another search or clear your filters.'
+              : 'Add your first login to save it in your vault.'}
+            action={credentials.length ? (
+              <Button variant="secondary" onClick={() => { setSearch(''); setSelectedTag(null); }}>
+                Clear filters
+              </Button>
+            ) : (
               <Button variant="primary" className="hidden md:inline-flex" onClick={handleNew}>
                 <Plus className="w-4 h-4" /> Create credential
               </Button>
-            }
+            )}
           />
         </div>
       ) : (
