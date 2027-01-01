@@ -27,7 +27,7 @@ export function SearchLocations({ folders, onSave, onReconcile, onClose }: Props
   }
 
   function include(folder: SearchFolder) {
-    setOptions(current => [...current.filter(item => item.id !== folder.id), folder]);
+    setOptions(current => current.some(item => item.id === folder.id) ? current : [...current, folder]);
     toggle(folder.id, true);
   }
 
@@ -93,7 +93,7 @@ export function SearchLocations({ folders, onSave, onReconcile, onClose }: Props
             {options.map(folder => (
               <label key={folder.id}>
                 <Folder size={19} />
-                <span>{folder.path}</span>
+                <span>{folder.path}{folder.primary && <small>Backup location · Uncheck to stop saving here</small>}</span>
                 <input type="checkbox" checked={selected.has(folder.id)} disabled={busy}
                   onChange={event => toggle(folder.id, event.target.checked)} />
               </label>
