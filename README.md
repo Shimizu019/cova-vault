@@ -80,13 +80,18 @@ When you open one of these pages, its icon rises into a **Home** shortcut. Tap i
 
 **Keep your master password.** After five incorrect PIN attempts, unlock with your master password and set up a new PIN. Changing your master password also removes the PIN. Encrypted backups exclude PIN enrollment.
 
-In **Settings → Backup & Export**, use **Create encrypted backup** to save a version 2 file.
+### Backup and restore
 
-1. In **Smart Backup Search**, choose **Search locations → Add folder** and save the selection. Android remembers read access until you deselect a folder and save. Browsers search the files selected during the current visit.
-2. Tap **Search for backups** to check the selected folders and subfolders for Cova JSON files. Results show each file’s location. Search skips files over 16 MB and stops at 50,000 entries or 500 matches. You can also **Choose a file manually**.
-3. Select a result and tap **Review restore**. Searching and reviewing leave the vault unchanged. On another installation, set up its own master password first and enter the password used to create the backup when prompted.
+1. Open **Settings → Backup & Export**. On Android, tap **Choose location** and create or select a dedicated folder such as `Documents/Cova Backups`. Android remembers the folder on this installation. Use **Change location** to choose another destination. Existing files stay where you saved them.
+2. Tap **Create encrypted backup** to write a new version 2 JSON file. If you have not set a location, Android asks where to save that file.
+3. Tap **Search for backups** to check selected folders and subfolders. If no folder is set, use **Choose folder and search**. You can also **Choose a file manually**. Manage access under **Search locations**. Additional folders are read-only. Browser selections last for the current visit.
+4. Select a result and tap **Review restore**. Confirm before replacing your records and profile. Restoring into an existing vault turns off the home screen widget and locks the vault. Unlock with the destination password or PIN.
 
-Restoring replaces the records and profile, disables the home screen widget, and locks the vault. Use the destination password or PIN to reopen it. Version 1 files lack the vault salt. Do not uninstall an older beta or change its password as a migration step. See the [Android signing and upgrade notes](docs/android-release-signing.md).
+On a **fresh Android installation**, complete onboarding and tap **Find existing backup** before setting up a new vault. Select your backup folder again or choose the file manually. Review the version 2 backup and enter the master password used when you created it. That password unlocks the restored vault. Set up a new PIN after unlocking if desired.
+
+Search stays on the device and stops when you leave the app. Results show the filename, folder, size and date. Search skips files over 16 MB and stops at 50,000 entries or 500 matches. Use manual selection for larger files.
+
+Version 1 files require the original vault. Keep the original installation and verify your backup before clearing any data. See the [Android signing and upgrade notes](docs/android-release-signing.md).
 
 When testing in Mobile Preview, refresh the page in the same browser profile using the same address and port. Switching between localhost and a network IP opens a separate browser vault.
 
