@@ -41,6 +41,16 @@
   line-height: 1.45;
 }
 .bk-page { overflow-wrap: anywhere; }
+.bk-recovery {
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: max(28px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+.bk-destination { padding-top: var(--bk-pad); }
+.bk-destination p { margin: 6px 0 14px; }
+.bk-destination .bk-row { border-top: var(--bk-line); color: var(--bk-accent); }
+.bk-options span small { display: block; }
 
 .bk-page button, .bk-dialog button {
   -webkit-tap-highlight-color: transparent;
@@ -69,6 +79,7 @@
   display: flex;
 }
 .bk-intro p { text-wrap: pretty; margin-top: 6px; }
+.bk-intro p strong { display: block; color: var(--bk-warn); font-weight: 550; }
 .bk-intro h2 { font-size: 1.17rem; }
 .bk-symbol { flex: none; width: clamp(59px, 20vw, 82px); margin: -3px 0 0; }
 .bk-lens { transform-origin: 50%; transform-box: fill-box; }
@@ -189,7 +200,7 @@
 .bk-back button { flex: none; place-items: center; width: 48px; height: 48px; display: grid; }
 .bk-back h1:focus { outline: none; }
 .bk-compact { padding-block: 4px; align-items: center; gap: 18px; padding-right: 13px; display: flex; }
-.bk-compact .bk-row { min-height: 69px; }
+.bk-compact .bk-row { min-height: 69px; min-width: 0; }
 .bk-compact .bk-row small { margin-top: 3px; display: block; }
 .bk-compact .bk-row svg:first-child { color: var(--bk-accent); }
 
@@ -281,6 +292,7 @@
 .bk-modal .modal-content {
   border-radius: var(--bk-rad);
   width: min(100%, 388px);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
 }
 .bk-modal .modal-header button { width: 44px; height: 44px; }
@@ -291,8 +303,8 @@
 .bk-modal .modal-body { padding: var(--bk-pad); }
 .bk-modal .modal-header { padding: 16px var(--bk-pad); }
 .bk-dialog-actions { flex-wrap: wrap; gap: 10px; display: flex; }
-.bk-dialog-actions .bk-primary { flex: 1.6 136px; }
-.bk-dialog-actions .bk-secondary { flex: 82px; }
+.bk-dialog-actions button { width: auto; flex: 1 auto; overflow-wrap: normal; }
+.bk-dialog-actions .bk-primary { flex-grow: 1.6; }
 
 .bk-options label, .bk-consent {
   border-top: var(--bk-line);
@@ -324,6 +336,7 @@
 
 .bk-warning {
   color: var(--bk-warn);
+  background: var(--cova-warning-light);
   background: color-mix(in srgb, var(--cova-warning-light) 65%, var(--cova-surface));
   border-radius: 12px;
   gap: 10px;
@@ -343,6 +356,7 @@
 
 @media (max-width: 360px) {
   .bk-intro { gap: 6px; }
+  .bk-compact { gap: 8px; }
   .bk-intro h2 { font-size: 1.08rem; }
   .bk-back h1 { font-size: 1.28rem; }
   .bk-symbol { width: 51px; }
