@@ -87,7 +87,7 @@ public class CovaWidgetProvider extends AppWidgetProvider {
                 float width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320);
                 float height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 185);
                 if (height > 0 && width > 0) {
-                    views.setViewLayoutHeight(R.id.wallet_deck, Math.min(height, Math.max(142, width * .58f)), TypedValue.COMPLEX_UNIT_DIP);
+                    views.setViewLayoutHeight(R.id.wallet_stack, Math.min(height, Math.max(142, width * .58f)), TypedValue.COMPLEX_UNIT_DIP);
                 }
             }
             service = WalletWidgetService.bind(context, id, views, content);
