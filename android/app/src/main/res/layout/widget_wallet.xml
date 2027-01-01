@@ -1,33 +1,27 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <FrameLayout
-        android:id="@+id/wallet_deck"
+    <StackView
+        android:id="@+id/wallet_stack"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center">
+        android:layout_centerVertical="true"
+        android:layout_marginEnd="-10dp"
+        android:padding="0dp"
+        android:loopViews="false"
+        android:contentDescription="@string/widget_wallet_stack" />
 
-        <StackView
-            android:id="@+id/wallet_stack"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginEnd="-10dp"
-            android:padding="0dp"
-            android:loopViews="false"
-            android:contentDescription="@string/widget_wallet_stack" />
-
-        <ImageButton
-            android:id="@+id/wallet_hide"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="top|end"
-            android:layout_marginTop="20dp"
-            android:layout_marginEnd="29dp"
-            android:padding="14dp"
-            android:src="@drawable/widget_eye"
-            android:background="@android:color/transparent"
-            android:contentDescription="@string/widget_hide" />
-
-    </FrameLayout>
-</FrameLayout>
+    <ImageButton
+        android:id="@+id/wallet_hide"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_alignTop="@id/wallet_stack"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="20dp"
+        android:layout_marginEnd="29dp"
+        android:padding="14dp"
+        android:src="@drawable/widget_eye"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/widget_hide" />
+</RelativeLayout>
