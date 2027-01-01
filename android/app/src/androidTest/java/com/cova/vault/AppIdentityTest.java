@@ -1,6 +1,7 @@
 package com.cova.vault;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 import android.content.ComponentName;
@@ -11,6 +12,10 @@ import android.content.pm.ProviderInfo;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+
+import java.util.Arrays;
+import java.util.List;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -26,8 +31,11 @@ public class AppIdentityTest {
         String label = stable ? "Cova Vault" : "Cova Beta";
 
         assertEquals(id, app.getPackageName());
-        assertEquals(id, app.getString(R.string.package_name));
-        assertEquals(id, app.getString(R.string.custom_url_scheme));
+        List<String> permissions = Arrays.asList(manager.getPackageInfo(id, PackageManager.GET_PERMISSIONS).requestedPermissions);
+        assertFalse(permissions.contains("android.permission.MANAGE_EXTERNAL_STORAGE"));
+        assertFalse(permissions.contains("android.permission.READ_EXTERNAL_STORAGE"));
+        assertFalse(permissions.contains("android.permission.WRITE_EXTERNAL_STORAGE"));
+        assertEquals(id, app.getResources().getResourcePackageName(R.string.app_name));
         assertEquals(label, manager.getApplicationLabel(app.getApplicationInfo()).toString());
 
         Intent launch = manager.getLaunchIntentForPackage(id);
@@ -40,5 +48,6 @@ public class AppIdentityTest {
         ProviderInfo files = manager.resolveContentProvider(id + ".fileprovider", 0);
         assertNotNull(files);
         assertEquals(id, files.packageName);
+        assertEquals(id + ".fileprovider", files.authority);
     }
 }
