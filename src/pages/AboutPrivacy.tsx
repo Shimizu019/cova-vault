@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { APP_NAME } from '@lib/appName';
 import { AboutSubHeader, AboutSubLayout } from '@components/features/about/AboutShared';
 
-const LAST_UPDATED = 'December 29, 2026';
+const LAST_UPDATED = APP_NAME === 'Cova Beta' ? 'January 1, 2027' : 'December 29, 2026';
 
 
 function PolicySection({ index, title, children }: { index: string; title: string; children: ReactNode }) {
@@ -51,6 +52,13 @@ export function AboutPrivacy() {
         </PolicySection>
 
         <PolicySection index="4." title="Local Data">
+          <p>
+            Smart Backup Search checks JSON files in folders you select, including their subfolders.
+            Searches run locally at your request and stop when you leave the app. On Android, Cova
+            remembers your selections and can save new backups to the folder you set as your backup
+            location. Remove access in Backup &amp; Export under Search locations. You can also choose
+            a single file. Cova never uploads or automatically restores a backup.
+          </p>
           <p>
             Credentials, notes, tasks, wallet entries, savings goals, folders, favorites,
             calendar items, and the activity log all live in the encrypted vault on your
