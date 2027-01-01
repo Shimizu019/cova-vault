@@ -89,6 +89,11 @@ export function bufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+/** Opaque IDs for vault revisions and activities, including WebViews without randomUUID. */
+export function randomIdentifier(): string {
+  return crypto.randomUUID?.() ?? bufferToBase64(crypto.getRandomValues(new Uint8Array(16)).buffer);
+}
+
 export function base64ToBuffer(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
