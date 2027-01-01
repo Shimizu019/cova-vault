@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { isFirstTime } from '@lib/auth/authStorage';
 import { SecuritySection } from '@features/settings/SecuritySection';
+import { SmartBackupSearch } from '@features/settings/SmartBackupSearch';
+import { canRestoreFresh } from '@lib/crypto/restoreBackup';
 import { useAutoLock } from '@hooks/useAutoLock';
 import { unlockMethod } from '@lib/crypto/vaultStorage';
 import { AppShell } from '@layout/AppShell';
@@ -50,10 +52,22 @@ function UnlockedShell() {
   return isFirstTime() ? <SetupPassword /> : <AppShell />;
 }
 
+function FreshRestore() {
+  if (!canRestoreFresh()) return <Navigate to="/lock" replace />;
+  return (
+    <main className="bk-recovery">
+      <div className="mx-auto max-w-lg">
+        <SmartBackupSearch setup />
+      </div>
+    </main>
+  );
+}
+
 export function AppRoutes({ needsOnboarding = false }: AppRoutesProps) {
   return (
     <Routes>
       <Route path="/lock" element={<Lock />} />
+      <Route path="/restore" element={<FreshRestore />} />
       <Route
         path="/getting-started"
         element={needsOnboarding ? <GettingStartedPage /> : <Navigate to="/lock" replace />}
