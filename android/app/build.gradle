@@ -102,7 +102,6 @@ android {
     defaultConfig {
         applicationId covaApplicationId
         resValue "string", "app_name", covaAppName
-        resValue "string", "package_name", covaApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode covaVersionCode
