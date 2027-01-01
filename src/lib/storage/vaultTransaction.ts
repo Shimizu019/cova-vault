@@ -1,5 +1,6 @@
 import { MASTER_VERIFIER_KEY, VAULT_JOURNAL_KEY as JOURNAL } from '../auth/authStorage';
 import { flushEncryptedPersistence } from '../crypto/encryptedStorage';
+import { randomIdentifier } from '../crypto/vaultCrypto';
 import {
   assertCurrentVault, getVaultKey, PERSISTED_STORE_KEYS, VAULT_REVISION_KEY,
   VAULT_SALT_KEY, withVaultReplacement,
@@ -103,7 +104,7 @@ async function commitReplacement(
   records: Records,
 ) {
   const markerKey = passwordChange ? MASTER_VERIFIER_KEY : VAULT_REVISION_KEY;
-  const markerValue = passwordChange?.verifier ?? crypto.randomUUID();
+  const markerValue = passwordChange?.verifier ?? randomIdentifier();
   // Android replaces the ciphertext, salt and verifier in one disk commit.
   // Existing journals from previous builds are still recovered on startup.
   if (storage.commit) {
