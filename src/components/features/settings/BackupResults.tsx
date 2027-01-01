@@ -7,7 +7,7 @@ import { openMatch, type BackupMatch, type ScanResults } from '@lib/storage/back
 interface Props {
   results: ScanResults;
   request: string;
-  onLocations: () => void;
+  onLocations?: () => void;
   onReview: (backup: BackupFile) => void;
 }
 
@@ -59,9 +59,11 @@ export function BackupResults({ results, request, onLocations, onReview }: Props
           <TriangleAlert size={20} />
           <div>
             <b>Some locations or files were skipped</b>
-            {results.unavailable > 0 && <p>Folders unavailable · {results.unavailable}. Check folder access and try again.</p>}
-            {results.skipped > 0 && <p>Files unreadable or over 16 MB · {results.skipped}. You can choose a file manually.</p>}
-            {results.limited && <p>Search limit reached. Select fewer folders to see more results.</p>}
+            {results.unavailable > 0 && <p>{results.unavailable} {results.unavailable === 1 ? 'folder was' : 'folders were'} unavailable. Check folder access and try again.</p>}
+            {results.skipped > 0 && <p>{results.skipped} {results.skipped === 1 ? 'file was' : 'files were'} unreadable or over 16 MB. You can choose a file manually.</p>}
+            {results.limited && <p>Search limit reached. {onLocations
+              ? 'Select fewer folders to see more results.'
+              : 'Choose a file manually if your backup is missing.'}</p>}
           </div>
         </div>
       )}
@@ -69,8 +71,9 @@ export function BackupResults({ results, request, onLocations, onReview }: Props
         <div className="bk-no-files">
           <FolderSearch size={36} />
           <h2>No backups found</h2>
-          <p>Try another folder or select an encrypted Cova JSON file below.</p>
-          <button className="bk-link" onClick={onLocations}>Change folders</button>
+          <p>{onLocations ? 'Try another folder or select an encrypted Cova JSON file below.'
+            : 'You can still choose an encrypted Cova JSON file below.'}</p>
+          {onLocations && <button className="bk-link" onClick={onLocations}>Change folders</button>}
         </div>
       ) : (
         <>
