@@ -6,6 +6,8 @@ import { generateId } from '../utils';
 export interface SearchFolder {
   id: string;
   path: string;
+  /** Only the explicitly selected Android export folder has write access. */
+  primary?: boolean;
   // Browser file handles are scoped to this settings page.
   files?: File[];
 }
@@ -34,6 +36,7 @@ export interface ScanResults {
 }
 
 interface BackupSearchPlugin {
+  chooseLocation(): Promise<SearchFolder>;
   locations(): Promise<{ folders: SearchFolder[] }>;
   pick(): Promise<SearchFolder>;
   saveLocations(options: { ids: string[] }): Promise<void>;
@@ -45,6 +48,10 @@ interface BackupSearchPlugin {
 
 const native = registerPlugin<BackupSearchPlugin>('BackupSearch');
 export const androidSearch = Capacitor.getPlatform() === 'android';
+
+export function chooseBackupLocation() {
+  return withFilePicker(() => native.chooseLocation());
+}
 
 export async function savedFolders() {
   return androidSearch ? (await native.locations()).folders : [];
@@ -85,6 +92,8 @@ function checkCancelled(signal: AbortSignal) {
 export async function searchFolders(
   folders: SearchFolder[], request: string, signal: AbortSignal, report: (status: ScanProgress) => void
 ): Promise<ScanResults> {
+  checkCancelled(signal);
+  if (!folders.length) throw new Error('Choose a folder to search.');
   if (!androidSearch) return searchBrowserFiles(folders, signal, report);
   const listener = await native.addListener('progress', event => {
     if (event.request === request && !signal.aborted) report(event);
