@@ -5,7 +5,7 @@ const storage = getStorage();
 export const VAULT_JOURNAL_KEY = 'cova:password-change';
 export const VAULT_SALT_KEY = 'cova:vault-salt';
 export const MASTER_VERIFIER_KEY = 'cova:master-password-hash';
-const LEGACY_FIRST_RUN_KEY = 'cova:master-password-initialized';
+export const LEGACY_FIRST_RUN_KEY = 'cova:master-password-initialized';
 
 async function sha256(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
