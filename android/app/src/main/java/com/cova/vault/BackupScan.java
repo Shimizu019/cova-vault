@@ -14,11 +14,13 @@ import android.util.JsonToken;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,7 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** One read-only search, confined to the system picker grants. Runs on the plugin worker. */
+/** One read-only search on the plugin worker. File handles stay in native memory. */
 final class BackupScan {
     private static final String[] COLUMNS = {
         Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
@@ -51,10 +53,13 @@ final class BackupScan {
     private final ContentResolver resolver;
     private final CancellationSignal cancellation = new CancellationSignal();
     private final Set<Uri> visited = new HashSet<>();
-    private final Map<String, Uri> matches = new HashMap<>();
+    // A location can be reused for a different backup between search and review.
+    private record Match(Uri uri, byte[] digest) {}
+    private final Map<String, Match> matches = new HashMap<>();
     private final JSArray files = new JSArray();
     private int scanned, unavailable, skipped, checked;
     private boolean limited;
+    private volatile boolean complete;
     private long lastUpdate;
 
     BackupScan(ContentResolver resolver, String request) {
@@ -64,6 +69,15 @@ final class BackupScan {
 
     void cancel() {
         cancellation.cancel();
+    }
+
+    boolean isComplete() {
+        return complete;
+    }
+
+    private boolean atLimit() {
+        limited = checked >= MAX_ENTRIES || matches.size() >= MAX_RESULTS;
+        return limited;
     }
 
     private void report(String path, Consumer<JSObject> progress) {
@@ -95,10 +109,8 @@ final class BackupScan {
                 while (cursor.moveToNext()) {
                     cancellation.throwIfCanceled();
                     report(folder.path, progress);
-                    if (++checked > MAX_ENTRIES || matches.size() >= MAX_RESULTS) {
-                        limited = true;
-                        break;
-                    }
+                    if (atLimit()) break;
+                    checked++;
                     String doc = cursor.getString(0);
                     String name = cursor.getString(1);
                     if (doc == null || name == null) continue;
@@ -119,28 +131,28 @@ final class BackupScan {
         }
     }
 
-    private void inspect(Uri file, String name, String folder, long modified, long size) {
+    void inspect(Uri file, String name, String folder, long modified, long size) {
         if (size > MAX_BYTES) {
             skipped++;
             return;
         }
-        String contents;
+        byte[] contents;
         try {
             contents = read(file);
         } catch (IOException | SecurityException error) {
             skipped++;
             return;
         }
-        int version = versionOf(contents);
+        int version = versionOf(new String(contents, StandardCharsets.UTF_8));
         if (version == 0) return;
         String id = String.valueOf(matches.size());
-        matches.put(id, file);
+        matches.put(id, new Match(file, digest(contents)));
         JSObject item = new JSObject();
         item.put("id", id);
         item.put("name", name);
         item.put("folder", folder);
         item.put("modified", modified);
-        item.put("size", size);
+        item.put("size", contents.length);
         item.put("version", version);
         files.put(item);
     }
@@ -197,20 +209,30 @@ final class BackupScan {
         }
     }
 
-    private String read(Uri file) throws IOException {
+    private static byte[] digest(byte[] contents) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(contents);
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("Cannot verify backup contents", unavailable);
+        }
+    }
+
+    private byte[] read(Uri file) throws IOException {
         cancellation.throwIfCanceled();
-        InputStream stream = resolver.openInputStream(file);
-        if (stream == null) throw new IOException("File unavailable");
-        try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            StringBuilder contents = new StringBuilder();
-            char[] buffer = new char[8192];
+        if (!ContentResolver.SCHEME_CONTENT.equals(file.getScheme())) throw new IOException("Expected a document URI");
+        // Providers can omit the size or report stale metadata. Limit bytes before decoding.
+        try (InputStream stream = resolver.openInputStream(file)) {
+            if (stream == null) throw new IOException("File unavailable");
+            ByteArrayOutputStream contents = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
             int count;
-            while ((count = reader.read(buffer)) != -1) {
+            while ((count = stream.read(buffer)) != -1) {
                 cancellation.throwIfCanceled();
-                if (contents.length() + count > MAX_BYTES) throw new IOException("File too large");
-                contents.append(buffer, 0, count);
+                if (contents.size() + count > MAX_BYTES) throw new IOException("File too large");
+                contents.write(buffer, 0, count);
             }
-            return contents.toString();
+            cancellation.throwIfCanceled();
+            return contents.toByteArray();
         }
     }
 
@@ -222,12 +244,16 @@ final class BackupScan {
         result.put("unavailable", unavailable);
         result.put("skipped", skipped);
         result.put("limited", limited);
+        complete = true;
         return result;
     }
 
     String open(String id) throws IOException {
-        Uri match = matches.get(id);
+        if (!complete) throw new IOException("Search still in progress");
+        Match match = matches.get(id);
         if (match == null) throw new IOException("Search again");
-        return read(match);
+        byte[] contents = read(match.uri());
+        if (!MessageDigest.isEqual(match.digest(), digest(contents))) throw new IOException("Backup changed");
+        return new String(contents, StandardCharsets.UTF_8);
     }
 }
