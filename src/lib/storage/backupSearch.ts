@@ -77,6 +77,11 @@ export async function openMatch(request: string, match: BackupMatch) {
   return backup;
 }
 
+// Older Android WebViews support AbortSignal but lack throwIfAborted and reason.
+function checkCancelled(signal: AbortSignal) {
+  if (signal.aborted) throw signal.reason ?? new DOMException('Search stopped.', 'AbortError');
+}
+
 export async function searchFolders(
   folders: SearchFolder[], request: string, signal: AbortSignal, report: (status: ScanProgress) => void
 ): Promise<ScanResults> {
@@ -85,7 +90,7 @@ export async function searchFolders(
     if (event.request === request && !signal.aborted) report(event);
   });
   try {
-    signal.throwIfAborted();
+    checkCancelled(signal);
     // Keep the native match IDs alive only until the results are dismissed.
     signal.addEventListener('abort', () => void native.stop({ request }), { once: true });
     return await native.search({ request, ids: folders.map(folder => folder.id) });
@@ -106,7 +111,7 @@ export async function searchBrowserFiles(folders: SearchFolder[], signal: AbortS
   for (const root of folders) {
     const visited = new Set<string>();
     for (const file of root.files ?? []) {
-      signal.throwIfAborted();
+      checkCancelled(signal);
       if (checked >= MAX_FILES || results.files.length >= MAX_MATCHES) {
         results.limited = true;
         break;
