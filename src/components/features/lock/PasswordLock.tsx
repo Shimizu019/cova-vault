@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, LayoutGrid, Loader2 } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, FolderSearch, LayoutGrid, Loader2 } from 'lucide-react';
+import { canRestoreFresh } from '@lib/crypto/restoreBackup';
 import { getBuildInfo } from '@lib/buildInfo';
 import CovaLogo from '@/assets/image/CovaLogo.png';
 
@@ -163,6 +164,13 @@ export function PasswordLock({
                   </span>
                 )}
               </button>
+
+              {firstTime && canRestoreFresh() && (
+                <button type="button" disabled={isSubmitting} onClick={() => navigate('/restore')}
+                  className="btn mt-3 min-h-12 w-full gap-2 rounded-md border border-cova-border bg-cova-surface text-sm font-medium text-cova-text hover:bg-cova-surfaceHover">
+                  <FolderSearch size={18} aria-hidden="true" /> Find existing backup
+                </button>
+              )}
 
               <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 min-[360px]:gap-x-5">
                 {onUsePin && (
