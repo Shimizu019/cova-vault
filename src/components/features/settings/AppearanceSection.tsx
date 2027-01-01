@@ -5,7 +5,7 @@ import { Button } from '@components/ui/Button';
 import { useSettingsStore, useUIStore } from '@store';
 import { exportEncryptedBackup } from '@lib/crypto/backup';
 import { getBackupData } from '@lib/crypto/backupData';
-import { recordBackup, isBackupCancelled, describeBackupLocation, backupEntryPlace } from '@lib/crypto/backupLocation';
+import { recordBackup, isBackupCancelled, backupFailureMessage, describeBackupLocation, backupEntryPlace } from '@lib/crypto/backupLocation';
 import { formatDateTime, formatRelativeTime } from '@lib/utils';
 import { Capacitor } from '@capacitor/core';
 import type { Theme, AccentColor, FontSize, LayoutDensity, BackupHistoryEntry } from '@lib/types';
@@ -87,7 +87,7 @@ export function AppearanceSection() {
       if (isBackupCancelled(error)) {
         addToast('Backup cancelled', 'info');
       } else {
-        addToast('Backup export failed. Make sure the vault is unlocked and storage is available.', 'error');
+        addToast(backupFailureMessage(error), 'error');
       }
     } finally {
       setIsBackingUp(false);
@@ -199,7 +199,7 @@ export function AppearanceSection() {
           </div>
         ) : (
           <p className="text-xs text-cova-textMuted">
-            No backup yet. Create one to choose where the file is saved — the location will appear here.
+            No backup yet. The location will appear here after you save your first backup.
           </p>
         )}
 
