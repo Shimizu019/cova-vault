@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { ActivityItem } from "../types";
 import { encryptedPersist } from "../crypto/encryptedStorage";
+import { randomIdentifier } from "../crypto/vaultCrypto";
 
 interface ActivityState {
   activities: ActivityItem[];
@@ -15,7 +16,7 @@ export const useActivityStore = create<ActivityState>()(
       addActivity: (activity) => {
         const newActivity: ActivityItem = {
           ...activity,
-          id: crypto.randomUUID(),
+          id: randomIdentifier(),
           timestamp: new Date().toISOString(),
         };
         set((s) => ({ activities: [newActivity, ...s.activities].slice(0, 100) }));
