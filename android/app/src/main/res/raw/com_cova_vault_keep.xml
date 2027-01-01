@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cordova loads config.xml by name. LocalNotifications resolves smallIcon from the JS payload. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@xml/config,@drawable/ic_stat_icon_config_sample" />
