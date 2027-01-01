@@ -57,7 +57,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      injectRegister: false, // main.tsx registers the worker in browsers only.
+      // main.tsx registers in browsers only. null keeps Workbox's autoUpdate
+      // defaults (skipWaiting and clientsClaim) without injecting a script.
+      injectRegister: null,
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png'],
       manifest: {
