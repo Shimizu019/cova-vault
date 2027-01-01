@@ -2,8 +2,10 @@ package com.cova.vault;
 
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -18,6 +20,24 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaultPinPlugin.class);
         registerPlugin(VaultStoragePlugin.class);
         registerPlugin(CovaWidgetPlugin.class);
+        // An older APK's worker can intercept the first navigation and prevent
+        // the updated JavaScript from ever running. Retire only our root worker.
+        bridgeBuilder.addWebViewListener(new WebViewListener() {
+            private boolean checked;
+
+            @Override
+            public void onPageLoaded(WebView view) {
+                if (checked) return;
+                checked = true;
+                view.evaluateJavascript(
+                    "(async () => {" +
+                    "  if (location.origin !== 'https://localhost' || !navigator.serviceWorker?.controller) return;" +
+                    "  const worker = await navigator.serviceWorker.getRegistration('/');" +
+                    "  if (worker?.scope !== location.origin + '/' || worker.active?.scriptURL !== location.origin + '/sw.js') return;" +
+                    "  if (await worker.unregister()) location.replace('/');" +
+                    "})().catch(() => console.warn('Could not retire the old offline cache.'));", null);
+            }
+        });
         super.onCreate(savedInstanceState);
     }
 }
