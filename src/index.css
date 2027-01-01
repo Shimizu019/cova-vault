@@ -231,6 +231,12 @@
   .badge-warning { @apply badge bg-cova-warningLight text-cova-warning; }
   .badge-info    { @apply badge bg-cova-primaryLight text-cova-primary; }
 
+  /* Older Android WebViews ignore dynamic viewport units. */
+  @supports not (height: 100dvh) {
+    .mobile-shell { height: 100vh; }
+    .modal-content { max-height: 92vh; }
+  }
+
   .modal-overlay {
     @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm;
   }
