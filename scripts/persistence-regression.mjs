@@ -13,6 +13,14 @@ const file = process.env.PERSISTENCE_FILE;
 const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' };
 export const registerPlugin = (name) => ({
+  async addListener() {
+    globalThis.searchListeners++;
+    return { async remove() { globalThis.searchListeners--; } };
+  },
+  async search(options) {
+    globalThis.searchCalls.push(options);
+    return { files: [], scanned: options.ids.length, unavailable: 0, skipped: 0, limited: false };
+  },
   async commit({ changes }) {
     if (globalThis.failCommit) throw new Error('Simulated device write failure');
     const data = read();
@@ -107,6 +115,7 @@ if (mode === 'widgets') {
   await storage.flushStorage();
   console.log('PASS: widget projections, transfers, per-instance selection and data minimization');
 } else if (mode === 'seed') {
+  Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined });
   const credentials = stores.useCredentialStore.getState();
   const draft = { name: 'test-credential', username: 'synthetic', website: '', password: 'synthetic', tags: [], favorite: true };
   globalThis.failCommit = true;
@@ -115,6 +124,7 @@ if (mode === 'widgets') {
   assert.equal(stores.useActivityStore.getState().activities.length, 0);
   globalThis.failCommit = false;
   const saved = await credentials.addCredential(draft);
+  assert.ok(stores.useActivityStore.getState().activities[0]?.id, 'activity saved without randomUUID');
   await flushEncryptedPersistence();
   globalThis.failCommit = true;
   await assert.rejects(credentials.updateCredential(saved.id, { name: 'failed edit' }));
@@ -186,7 +196,7 @@ if (mode === 'read') {
   await assert.rejects(readBackup(candidate({ ...envelope, encrypted: false })));
   await assert.rejects(readBackup(candidate({ ...envelope, version: 3 })));
   console.log('PASS: encrypted backup detection and malformed file rejection');
-  const { browserFolder, searchBrowserFiles, openMatch } = await import('@lib/storage/backupSearch');
+  const { browserFolder, searchBrowserFiles, searchFolders, openMatch } = await import('@lib/storage/backupSearch');
   const selections = [];
   for (let i = 0; i < 2; i++) {
     const copy = new File([file], 'same.json');
@@ -194,7 +204,25 @@ if (mode === 'read') {
     selections.push(browserFolder([copy], selections));
   }
   assert.notEqual(selections[0].id, selections[1].id);
-  const matches = await searchBrowserFiles(selections, new AbortController().signal, () => {});
+  // Android 12 can ship with WebView 91, before throwIfAborted and reason.
+  function legacyController() {
+    const controller = new AbortController();
+    Object.defineProperties(controller.signal, { throwIfAborted: { value: undefined }, reason: { value: undefined } });
+    return controller;
+  }
+  globalThis.searchCalls = [];
+  globalThis.searchListeners = 0;
+  const cancelled = legacyController();
+  cancelled.abort();
+  await assert.rejects(searchFolders(selections, 'cancelled', cancelled.signal, () => {}), { name: 'AbortError' });
+  await assert.rejects(searchBrowserFiles(selections, cancelled.signal, () => {}), { name: 'AbortError' });
+  const scan = legacyController();
+  const native = await searchFolders(selections, 'scan', scan.signal, () => {});
+  assert.equal(native.scanned, 2);
+  assert.deepEqual(globalThis.searchCalls, [{ request: 'scan', ids: selections.map(folder => folder.id) }]);
+  assert.equal(globalThis.searchListeners, 0);
+  console.log('PASS: folder search and cancellation on older WebViews');
+  const matches = await searchBrowserFiles(selections, scan.signal, () => {});
   assert.equal(matches.scanned, 2);
   assert.deepEqual(matches.files.map(match => match.folder), ['Backups / December', 'Backups (2) / December']);
   for (const [index, match] of matches.files.entries()) {
@@ -253,6 +281,8 @@ if (mode === 'read') {
   assert.equal(adapter.getItem(backupKey), good);
   assert.equal(adapter.getItem(noteKey), notes);
   const revision = adapter.getItem(crypto.VAULT_REVISION_KEY);
+  // Run both failed and successful restores without crypto.randomUUID.
+  Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined });
   globalThis.failCommit = true;
   await assert.rejects(restoreBackup(data, false));
   globalThis.failCommit = false;
