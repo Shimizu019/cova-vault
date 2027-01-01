@@ -11,8 +11,16 @@ const bridge = `
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const file = process.env.PERSISTENCE_FILE;
 const read = () => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+let folders = [];
 export const Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => true, getPlatform: () => 'android' };
 export const registerPlugin = (name) => ({
+  async chooseLocation() {
+    const folder = { id: 'content://primary', path: 'Documents / Cova Backups', primary: true };
+    folders = [folder];
+    return folder;
+  },
+  async locations() { return { folders }; },
+  async saveLocations({ ids }) { folders = folders.filter(item => ids.includes(item.id)); },
   async addListener() {
     globalThis.searchListeners++;
     return { async remove() { globalThis.searchListeners--; } };
@@ -62,10 +70,50 @@ const selected = [stores.useCredentialStore, stores.useNoteStore, stores.useWall
 const snapshot = () => JSON.parse(JSON.stringify(selected.map(s => s.getState())));
 const mode = process.argv[2];
 assert.equal(stores.useCredentialStore.getState().credentials.length, 0, 'fresh process must start with empty memory');
+if (mode === 'recover') {
+  const { LEGACY_FIRST_RUN_KEY, MASTER_VERIFIER_KEY, VAULT_JOURNAL_KEY, verify } = await import('@lib/auth/authStorage');
+  const { parseBackup } = await import('@lib/crypto/backup');
+  const { canRestoreFresh, restoreFreshBackup } = await import('@lib/crypto/restoreBackup');
+  const portable = parseBackup(readFileSync(process.env.BACKUP_FILE, 'utf8'), 'fixture.json');
+  const adapter = storage.getStorage();
+  const password = 'synthetic-regression-password';
+  await adapter.setItem('cova:onboarding-complete', '1');
+  assert.equal(canRestoreFresh(), true);
+  for (const marker of [
+    MASTER_VERIFIER_KEY, LEGACY_FIRST_RUN_KEY, VAULT_JOURNAL_KEY,
+    crypto.VAULT_SALT_KEY, crypto.VAULT_REVISION_KEY, ...crypto.PERSISTED_STORE_KEYS,
+  ]) {
+    await adapter.setItem(marker, 'existing');
+    assert.equal(canRestoreFresh(), false);
+    await assert.rejects(restoreFreshBackup(portable, password));
+    assert.equal(adapter.getItem(marker), 'existing');
+    await adapter.removeItem(marker);
+  }
+  const empty = readFileSync(process.env.PERSISTENCE_FILE, 'utf8');
+  await assert.rejects(restoreFreshBackup({ ...portable, salt: undefined }, password));
+  await assert.rejects(restoreFreshBackup(portable, 'incorrect-password'));
+  globalThis.failCommit = true;
+  await assert.rejects(restoreFreshBackup(portable, password), /Simulated device write failure/);
+  globalThis.failCommit = false;
+  assert.equal(readFileSync(process.env.PERSISTENCE_FILE, 'utf8'), empty);
+  assert.equal(crypto.getVaultKey(), null);
+  assert.equal(canRestoreFresh(), true);
+  const concurrent = await Promise.allSettled([
+    restoreFreshBackup(portable, password), restoreFreshBackup(portable, password),
+  ]);
+  assert.equal(concurrent.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(canRestoreFresh(), false);
+  assert.equal(crypto.getVaultKey(), null);
+  assert.equal(await verify(password), true);
+  assert.notEqual(adapter.getItem(crypto.VAULT_SALT_KEY), portable.salt);
+  assert.doesNotMatch(readFileSync(process.env.PERSISTENCE_FILE, 'utf8'), /test-credential|synthetic-regression-password/);
+  console.log('PASS: fresh recovery requires an empty installation and the original password, then commits once and stays locked');
+}
+const reading = ['read', 'recover', 'reopen'].includes(mode);
+const before = reading ? readFileSync(process.env.PERSISTENCE_FILE, 'utf8') : null;
 const salt = await crypto.getOrCreateVaultSalt();
 const { key } = await crypto.deriveKey('synthetic-regression-password', salt);
 crypto.setVaultKey(key);
-const before = mode === 'read' ? readFileSync(process.env.PERSISTENCE_FILE, 'utf8') : null;
 const results = await persistence.hydrateAllStores();
 assert.ok(results.every(r => r.status !== 'failed'), 'hydration must succeed');
 if (mode === 'widgets') {
@@ -155,7 +203,7 @@ if (mode === 'widgets') {
   await flushEncryptedPersistence();
   await storage.flushStorage();
   assert.equal(readFileSync(process.env.PERSISTENCE_FILE, 'utf8'), before, 'hydration must not rewrite saved blobs');
-  console.log('PASS: all five stores restored exactly without rewriting blobs');
+  console.log('PASS: ' + mode + ' restored all five stores exactly without rewriting blobs');
 }
 // Verify the real export/import path with a new salt and password. Mock only
 // the native file picker, PIN removal and widget cleanup at the bridge.
@@ -178,6 +226,7 @@ if (mode === 'read') {
   });
   assert.doesNotMatch(JSON.stringify(getBackupData().settings), /private-history/);
   const result = await exportEncryptedBackup(getBackupData());
+  writeFileSync(process.env.BACKUP_FILE, result.location);
   const file = new File([result.location], 'fixture.json');
   assert.ok(!result.location.includes('test-credential'));
   const local = await readBackup(file);
@@ -196,7 +245,8 @@ if (mode === 'read') {
   await assert.rejects(readBackup(candidate({ ...envelope, encrypted: false })));
   await assert.rejects(readBackup(candidate({ ...envelope, version: 3 })));
   console.log('PASS: encrypted backup detection and malformed file rejection');
-  const { browserFolder, searchBrowserFiles, searchFolders, openMatch } = await import('@lib/storage/backupSearch');
+  const { browserFolder, searchBrowserFiles, searchFolders, chooseBackupLocation, savedFolders,
+    saveFolders, openMatch } = await import('@lib/storage/backupSearch');
   const selections = [];
   for (let i = 0; i < 2; i++) {
     const copy = new File([file], 'same.json');
@@ -222,6 +272,18 @@ if (mode === 'read') {
   assert.deepEqual(globalThis.searchCalls, [{ request: 'scan', ids: selections.map(folder => folder.id) }]);
   assert.equal(globalThis.searchListeners, 0);
   console.log('PASS: folder search and cancellation on older WebViews');
+  globalThis.searchCalls = [];
+  await assert.rejects(searchFolders(await savedFolders(), 'empty', scan.signal, () => {}), /Choose a folder/);
+  const selectedFolder = await chooseBackupLocation();
+  assert.equal(selectedFolder.primary, true);
+  assert.deepEqual(await savedFolders(), [selectedFolder]);
+  assert.deepEqual(globalThis.searchCalls, [], 'choosing a backup location does not start a scan');
+  await searchFolders(await savedFolders(), 'one-tap', scan.signal, () => {});
+  await saveFolders([]);
+  assert.deepEqual(await savedFolders(), []);
+  assert.deepEqual(globalThis.searchCalls, [{ request: 'one-tap', ids: [selectedFolder.id] }]);
+  assert.equal(globalThis.searchListeners, 0);
+  console.log('PASS: one-tap search is restricted to the saved backup folder');
   const matches = await searchBrowserFiles(selections, scan.signal, () => {});
   assert.equal(matches.scanned, 2);
   assert.deepEqual(matches.files.map(match => match.folder), ['Backups / December', 'Backups (2) / December']);
@@ -384,9 +446,14 @@ registerHooks({
   }
 });
 `);
-  for (const phase of ['seed', 'read', 'widgets']) {
+  for (const phase of ['seed', 'read', 'recover', 'reopen', 'widgets']) {
+    const file = phase === 'recover' || phase === 'reopen' ? 'restored.json'
+      : phase === 'widgets' ? 'widgets.json' : 'storage.json';
     const result = spawnSync(process.execPath, ['--import', pathToFileURL(hooks).href, entry, phase], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, PERSISTENCE_FILE: join(temp, phase === 'widgets' ? 'widgets.json' : 'storage.json'), EXPECTED_FILE: join(temp, 'expected.json') }
+      cwd: root, encoding: 'utf8', env: {
+        ...process.env, PERSISTENCE_FILE: join(temp, file),
+        EXPECTED_FILE: join(temp, 'expected.json'), BACKUP_FILE: join(temp, 'portable.json'),
+      }
     });
     if (result.status !== 0) throw Error(result.stderr || result.error?.message || result.stdout);
     console.log(result.stdout.split('\n').filter(line => line.startsWith('PASS:')).join('\n'));
