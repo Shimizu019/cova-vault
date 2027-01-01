@@ -1,8 +1,8 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Key, Wallet, PiggyBank, FileText, CheckSquare,
   Folder, Star, Calendar, Clock, KeyRound, Activity, Settings, Lock, Info,
-  TrendingDown,
+  ShieldCheck, TrendingDown,
 } from 'lucide-react';
 import { cn } from '@lib/utils';
 import { useUIStore } from '@store';
@@ -27,10 +27,10 @@ const moduleItems: NavLinkSpec[] = [
   { id: 'savings', label: 'Savings', icon: PiggyBank, href: '/savings' },
 ];
 
-const sampleItems: NavLinkSpec[] = [
+const toolItems: NavLinkSpec[] = [
   { id: 'notes', label: 'Notes', icon: FileText, href: '/notes' },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, href: '/tasks' },
-  { id: 'folder', label: 'Folder', icon: Folder, href: '/folders' },
+  { id: 'folder', label: 'Folders', icon: Folder, href: '/folders' },
   { id: 'favorites', label: 'Favorites', icon: Star, href: '/favorites' },
   { id: 'calendar', label: 'Calendar', icon: Calendar, href: '/calendar' },
   { id: 'schedule', label: 'Schedule', icon: Clock, href: '/schedule' },
@@ -145,28 +145,24 @@ export function PrimarySidebar({ collapsed }: PrimarySidebarProps) {
       </div>
 
       <div className="px-3 py-4">
-        <NavGroup title="Module" items={moduleItems} collapsed={collapsed} />
-        <NavGroup title="Sample" items={sampleItems} collapsed={collapsed} />
+        <NavGroup title="Overview" items={moduleItems} collapsed={collapsed} />
+        <NavGroup title="Tools" items={toolItems} collapsed={collapsed} />
         <NavGroup title="Security" items={securityItems} collapsed={collapsed} />
       </div>
 
-      {/* Upgrade card */}
       {!collapsed && (
         <div className="mx-3 mb-4 p-4 rounded-xl bg-gradient-to-br from-cova-primary/20 to-purple-900/20 border border-cova-primary/30">
           <div className="w-8 h-8 rounded-lg bg-cova-primary/30 flex items-center justify-center mb-2">
-            <Star className="w-4 h-4 text-cova-primary" />
+            <ShieldCheck className="w-4 h-4 text-cova-primary" aria-hidden="true" />
           </div>
-          <h4 className="text-sm font-semibold text-cova-text mb-1">Upgrade Pro</h4>
-          <p className="text-xs text-cova-textMuted mb-3">Unlock 2FA, backup and more.</p>
-          <button
-            className="w-full text-xs py-1.5 rounded-lg bg-cova-primary hover:bg-cova-primaryHover text-white font-medium transition-colors"
-            onClick={() => {
-              const { addToast } = useUIStore.getState();
-              addToast('Upgrade to Pro — coming soon!', 'info');
-            }}
+          <h4 className="text-sm font-semibold text-cova-text mb-1">Vault backups</h4>
+          <p className="text-sm text-cova-textSecondary mb-3">Save or restore an encrypted copy of your vault.</p>
+          <Link
+            to="/settings#data"
+            className="flex min-h-12 items-center justify-center rounded-lg bg-cova-primary hover:bg-cova-primaryHover text-sm text-white font-medium transition-colors"
           >
-            Upgrade
-          </button>
+            Backup &amp; Export
+          </Link>
         </div>
       )}
     </aside>
