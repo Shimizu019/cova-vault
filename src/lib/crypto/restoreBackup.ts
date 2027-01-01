@@ -1,8 +1,17 @@
+import {
+  createVerifier, LEGACY_FIRST_RUN_KEY, MASTER_VERIFIER_KEY, validateNewPassword, VAULT_JOURNAL_KEY,
+} from '../auth/authStorage';
 import { validTimeRange, isReminderList } from '../calendar';
 import { clearWidgetSnapshot } from '../export/widgetSnapshot';
+import { flushStorage, getStorage } from '../storage/storage';
 import { replaceVaultRecords } from '../storage/vaultTransaction';
 import { useSettingsStore, useTaskStore } from '../store';
-import { encryptPayload, PERSISTED_STORE_KEYS, setVaultKey } from './vaultStorage';
+import type { BackupFile } from './backup';
+import { base64ToBuffer, bufferToBase64, deriveKey, encryptData, randomIdentifier } from './vaultCrypto';
+import {
+  decryptPayload, encryptPayload, getVaultKey, PERSISTED_STORE_KEYS, setVaultKey,
+  VAULT_REVISION_KEY, VAULT_SALT_KEY, withVaultReplacement,
+} from './vaultStorage';
 
 type Row = Record<string, unknown>;
 
@@ -86,13 +95,55 @@ function restoredStores(data: unknown, legacy: boolean): Record<string, object> 
   };
 }
 
+function storeEnvelope(states: Record<string, object>, key: string) {
+  if (!states[key]) throw new Error('Missing backup data.');
+  return JSON.stringify({ state: states[key], version: 0 });
+}
+
+// A missing verifier alone may indicate an incomplete setup or a damaged vault.
+// Only the Android adapter can install the full vault in one atomic write.
+export function canRestoreFresh(): boolean {
+  const storage = getStorage();
+  return !!storage.commit && !getVaultKey() && [
+    MASTER_VERIFIER_KEY, LEGACY_FIRST_RUN_KEY, VAULT_SALT_KEY, VAULT_REVISION_KEY,
+    VAULT_JOURNAL_KEY, ...PERSISTED_STORE_KEYS,
+  ].every(key => storage.getItem(key) === null);
+}
+
+export async function restoreFreshBackup(backup: BackupFile, password: string): Promise<void> {
+  if (!canRestoreFresh()) throw new Error('A new installation is required.');
+  if (!backup.salt || validateNewPassword(password)) throw new Error('Check the backup and original password.');
+
+  // Authenticate the portable file before creating any local records. Neither
+  // key becomes a live session. The user unlocks normally after restoration.
+  const original = await deriveKey(password, base64ToBuffer(backup.salt));
+  const states = restoredStores(JSON.parse(await decryptPayload(backup.data, original.key)), false);
+  const local = await deriveKey(password);
+  const changes: Record<string, string> = {
+    [MASTER_VERIFIER_KEY]: await createVerifier(password),
+    [VAULT_SALT_KEY]: bufferToBase64(new Uint8Array(local.salt).buffer),
+    [VAULT_REVISION_KEY]: randomIdentifier(),
+  };
+  for (const key of PERSISTED_STORE_KEYS) {
+    const { nonce, ciphertext } = await encryptData(local.key, storeEnvelope(states, key));
+    changes[key] = JSON.stringify({ iv: nonce, data: ciphertext });
+  }
+
+  // A normal setup or another restore may have completed during decryption.
+  await withVaultReplacement(async () => {
+    await flushStorage();
+    const storage = getStorage();
+    if (!storage.commit || !canRestoreFresh()) throw new Error('Vault changed during restore.');
+    await storage.commit(changes);
+  });
+}
+
 export async function restoreBackup(data: unknown, legacy: boolean) {
   const states = restoredStores(data, legacy);
   await replaceVaultRecords(async () => {
     const encrypted = new Map<string, string>();
     for (const key of PERSISTED_STORE_KEYS) {
-      if (!states[key]) throw new Error('Missing backup data.');
-      encrypted.set(key, await encryptPayload(JSON.stringify({ state: states[key], version: 0 })));
+      encrypted.set(key, await encryptPayload(storeEnvelope(states, key)));
     }
     return { encrypted, beforeWrite: clearWidgetSnapshot };
   });
