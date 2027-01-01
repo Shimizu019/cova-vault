@@ -38,7 +38,10 @@ public class SensitiveClipboardPlugin extends Plugin {
                 String id = UUID.randomUUID().toString();
                 ClipData clip = ClipData.newPlainText("Cova", text);
                 PersistableBundle extras = new PersistableBundle();
-                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                // Older keyboards understand the same key before API 33 exposed the constant.
+                String sensitiveKey = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        ? ClipDescription.EXTRA_IS_SENSITIVE : "android.content.extra.IS_SENSITIVE";
+                extras.putBoolean(sensitiveKey, true);
                 extras.putString(CLIP_ID, id);
                 clip.getDescription().setExtras(extras);
                 clipboard.setPrimaryClip(clip);
